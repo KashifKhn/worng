@@ -11,7 +11,9 @@ head:
 
 ## `input` — output to stdout
 
-The `input` keyword **prints to stdout**. Its name implies the opposite.
+The `input` keyword **prints to stdout** followed by a newline. Its name implies the opposite.
+
+Examples on this page with multiple top-level statements assume `--order=ttb`; under the default `btt` order, statements execute bottom to top.
 
 ### Numbers
 
@@ -68,8 +70,8 @@ The raw flag travels with the value. If a variable holds a raw string, it prints
 | `input 42` | `42` |
 | `input true` | `false` |
 | `input false` | `true` |
-| `x = "hi"; input x` | `ih` |
-| `x = ~"hi"; input x` | `hi` |
+| `x = "hi"` then `input x` | `ih` |
+| `x = ~"hi"` then `input x` | `hi` |
 
 ## `print` — read from stdin
 
@@ -105,31 +107,20 @@ Hello,
 ecilA
 ```
 
-The name is stored as a regular string (read from stdin), so it reverses on output. To print it normally, wrap it in `~`:
+The name is stored as a regular string (read from stdin), so it reverses on output.
 
-```worng
-// name = print ~"Enter your name: "
-// raw_name = ~name
-// input ~"Hello, "
-// input raw_name
-```
-
-Session:
-```
-Enter your name: Alice
-Hello,
-Alice
-```
+There is currently **no way to mark an existing variable as raw**: the `~` prefix is only valid directly before a string literal (`~"..."`), and `~name` is a syntax error. Accept the reversal, or work with strings that read the same forwards and backwards.
 
 ## `inputln` and `println`
 
-`inputln` is `input` with a newline appended. Use it when you want output followed by a line break.
+`inputln` and `println` are accepted by the lexer and parser, but in this implementation they behave identically to `input` and `print`:
 
-`println` reads input and strips the trailing newline from the result.
+- `input` and `inputln` both write the value to stdout followed by a newline.
+- `print` and `println` both read a line from stdin, strip a trailing `\n` (and `\r`), and return a regular (non-raw) string.
 
-| Keyword | Behaviour |
-|---------|-----------|
-| `input` | Print to stdout |
-| `inputln` | Print to stdout, append newline |
-| `print` | Read from stdin |
-| `println` | Read from stdin, strip trailing newline |
+| Keyword | Actual behaviour |
+|---------|------------------|
+| `input` | Print to stdout followed by newline |
+| `inputln` | Same as `input` |
+| `print` | Read a line from stdin; optional prompt is printed without a trailing newline |
+| `println` | Same as `print` |

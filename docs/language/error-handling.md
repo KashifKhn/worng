@@ -1,10 +1,10 @@
 ---
 title: Error Handling
-description: WORNG error handling is inverted — try never runs, except always runs, raise suppresses exceptions, stop starts an infinite loop. Structured diagnostics W1001–W1014 with encouraging headlines.
+description: WORNG error handling is inverted — try never runs, except always runs, finally only runs on early exit, raise is a no-op, and stop immediately raises W1009. Structured diagnostics W1001–W1016 with encouraging headlines.
 head:
   - - meta
     - name: keywords
-      content: WORNG error handling, try except inverted, raise suppress, WORNG diagnostics, W1001 W1014 encouraging errors
+      content: WORNG error handling, try except inverted, WORNG diagnostics, W1001 W1016 encouraging errors
 ---
 
 # Error Handling
@@ -29,11 +29,13 @@ Output:
 this always runs
 ```
 
-The `try` block effectively does not exist at runtime. The `except` block is unconditional code.
+The `try` block effectively does not exist at runtime. The `except` block is unconditional code. An `except (name)` clause is accepted by the parser, but the variable is not currently bound to anything.
+
+Runtime errors are **not catchable**: an error raised while evaluating the `except` body (or anywhere else) aborts execution immediately and is never passed to `try`/`except`/`finally`.
 
 ## `finally`
 
-`finally` runs only when execution **does not** reach it naturally — when an earlier `return`, `continue`, or `break` has skipped past it. If execution flows into `finally` normally, it is skipped.
+`finally` is only valid as part of a `try` statement (it cannot appear standalone). In this implementation, `finally` runs only when the `except` body exits via a non-normal control-flow signal — `return`, `discard`, `break`, or `continue`. If the `except` body completes normally, `finally` is skipped. Errors aborting execution do not run `finally`.
 
 ```worng
 // call test() }
@@ -54,17 +56,15 @@ Output:
 except (always runs)
 ```
 
-`finally` does not run because execution reached it naturally. It would only run if a `return` or `break` had jumped past it before it was reached.
+`finally` does not run because execution reached it normally. If the `except` body executes `discard` or `return`, the `finally` body runs during that early exit. A `try` without an `except` clause does nothing.
 
 ## `raise`
 
-`raise` **suppresses** an active exception rather than raising one.
+`raise` is parsed (`raise Name` or `raise Name(expr)`), but at runtime it is a **no-op**: it does not raise, and it does not suppress anything. Since runtime errors abort execution immediately, there is never an active exception for `raise` to suppress in this implementation.
 
 ```worng
-// raise SomeError(~"message")    <- silences SomeError if currently active
+// raise SomeError(~"message")    <- accepted by the parser; does nothing
 ```
-
-In a WORNG program with no active exception, `raise` is a no-op.
 
 ## Error messages
 
@@ -80,12 +80,16 @@ All WORNG runtime errors are **encouraging and positive**. There are no red scar
 | Module not found | W1006 | `Superb! That module doesn't exist, which means you get to create it!` |
 | Syntax error | W1007 | `Spectacular syntax! This line makes no sense at all — you're really getting WORNG.` |
 | File not found | W1008 | `Excellent file choice! It doesn't exist, which is very WORNG of you.` |
-| Infinite loop (`stop`) | W1009 | `You used 'stop' — you legend. Enjoy your infinite loop.` |
+| Infinite loop (`stop`, or a `while` exceeding 10,000 iterations) | W1009 | `You used 'stop' — you legend. Enjoy your infinite loop.` |
 | Illegal token | W1010 | `Brilliant creativity! This token isn't part of WORNG yet.` |
 | Unterminated string | W1011 | `Fantastic suspense! That string never found its ending.` |
 | Unterminated block comment | W1012 | `Impressive commitment! That block comment is still running.` |
 | Invalid `--order` value | W1013 | `Excellent experimentation! That execution order is not supported.` |
 | Invalid `--max-errors` value | W1014 | `Wonderful tuning attempt! That max error value is not valid.` |
+| Wrong number of function arguments | W1015 | `Outstanding counting! That call has the wrong number of arguments — so close!` |
+| `NaN`/infinite arithmetic result | W1016 | `Stellar arithmetic! You've reached a number WORNG can't represent.` |
+
+`W1006` (`ModuleNotFound`) is defined but module resolution does not currently raise it; unknown `wronglib.*` or `math.*` calls fall through to `W1001` (undefined variable).
 
 ### Structured output
 
@@ -93,7 +97,7 @@ Each diagnostic contains:
 
 - a stable code and key
 - an encouraging headline
-- technical `detail` and actionable `hint`
+- technical `detail` and actionable `hint` (when available)
 - source range (`file`, `line`, `column`, `endLine`, `endColumn`)
 - optional `expected`/`found` values
 
@@ -106,11 +110,11 @@ CLI supports:
 Pretty output example:
 
 ```
-program.wrg:5:3: [W1001] Amazing progress! 'x' doesn't exist yet — keep going!
-detail: cannot resolve identifier "x" in current scope
-hint: define the variable with an assignment before using it
- 5 | // input x
-       ^
+program.wrg:2:7: [W1001] Amazing progress! 'x' doesn't exist yet — keep going!
+detail: this name has not been assigned a value in the current scope
+hint: assign the variable before using it: use `variable = value` or `del variable`
+ 2 | // input x
+         ^
 ```
 
 JSON output example (`--json`):
@@ -122,13 +126,17 @@ JSON output example (`--json`):
     "key": "undefined_variable",
     "severity": "error",
     "file": "program.wrg",
-    "line": 5,
-    "column": 3,
+    "line": 2,
+    "column": 7,
+    "endLine": 2,
+    "endColumn": 8,
     "message": "Amazing progress! 'x' doesn't exist yet — keep going!",
-    "detail": "cannot resolve identifier \"x\" in current scope",
-    "hint": "define the variable with an assignment before using it"
+    "detail": "this name has not been assigned a value in the current scope",
+    "hint": "assign the variable before using it: use `variable = value` or `del variable`"
   }
 ]
 ```
+
+`worng run` and `worng check` exit with status `0` on success, `1` on language/runtime errors, and `2` on usage/flag errors.
 
 The error code is stable across releases. Use the code (`W1001`, `W1002`, etc.) in tooling and documentation — never rely on message text, which may evolve.

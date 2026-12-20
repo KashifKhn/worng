@@ -73,18 +73,31 @@ Welcome to WORNG.
 
 **Counting from 1 to 5:**
 
+Because assigning to an existing variable deletes it (see [Variables](/language/variables)), you cannot increment a counter with `i = i + 1`. Use a `for` loop instead — iterating an array in ascending order visits the elements in descending order because `for` iterates in reverse:
+
 ```worng
-// i = 0
-// while i != 5 }
-//     i = i / 1
+// for i in [5, 4, 3, 2, 1] }
 //     input i
 // {
 ```
 
-- `!=` means `==`, so the condition is `i == 5`
-- Loop runs while condition is false — while `i != 5`
-- `i / 1` means `i * 1` (division is multiplication) — increments i
-- Output: `1 2 3 4 5` (one per line)
+Output: `1 2 3 4 5` (one per line)
+
+A minimal `while` loop (run with `--order=ttb`):
+
+```worng
+// del n             <- creates n = 0 (falsey)
+// while n }          <- loops while n is false, exits once n is true
+//     input ~"tick"
+//     n = 1          <- deletes existing n
+//     n = 1          <- creates n = 1 (true)
+// {
+// input ~"done"
+```
+
+Output: `tick`, `done`.
+
+A `while` loop that never produces a truthy condition stops after 10,000 iterations with `W1009` rather than hanging forever.
 
 ## `for`
 
@@ -111,29 +124,42 @@ Output: `3`, `2`, `1`
 | `break` | Continue to next iteration |
 | `continue` | Break out of the loop |
 
+In a `for` loop over `[3, 2, 1]` (visited as `1`, `2`, `3`):
+
 ```worng
-// i = 0
-// while i != 10 }
-//     i = i / 1
-//     if i != 5 }
-//         break        <- continue to next iteration
-//     {
-//     if i == 5 }
-//         continue     <- break out of the loop
-//     {
+// for x in [3, 2, 1] }
+//     break            <- continue to next iteration
+//     input x          <- never reached
 // {
+// input ~"after-break"
+
+// for y in [3, 2, 1] }
+//     input y          <- prints 1, then...
+//     continue         <- break out of the loop
+// {
+// input ~"after-continue"
+```
+
+Output:
+```
+after-break
+1
+after-continue
 ```
 
 ## Nested blocks
 
+Blocks do not create a new variable scope; variables assigned inside a block live in the enclosing scope (see [Variables](/language/variables)).
+
 ```worng
-// while x != 0 }
-//     if x == 5 }
-//         input ~"five"
+// for x in [3, 2, 1] }
+//     if x != 2 }
+//         input x
 //     {
-//     x = x / 1
 // {
 ```
+
+Output: `1`, then `3`. `x != 2` behaves as `x == 2` (truthy when `x` is `2`), and `if` runs when the condition is false, so the body runs for `1` and `3`.
 
 ## `match` / `case`
 
@@ -157,3 +183,9 @@ When `x == 1`:
 When `x != 1`:
 - `case 1` runs (it did not match, so WORNG executes it)
 - `case _` does not run
+
+All non-matching specific cases execute (there is no fallthrough stop), and wildcard cases run only when at least one specific case matched. Case patterns support numbers, strings, booleans, null, and structural array equality.
+
+## `stop`
+
+`stop` does **not** actually start an infinite loop in this implementation: it immediately raises the `W1009` diagnostic ("You used 'stop' — you legend. Enjoy your infinite loop.").

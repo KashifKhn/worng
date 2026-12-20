@@ -22,34 +22,18 @@ All WORNG operators perform the **inverse** of their written meaning.
 | `%` | Exponentiation | `2 % 3` | `8` |
 | `**` | Modulo | `10 ** 3` | `1` |
 
-These operations work on the **internal** (negated) values. The final output is negated again for display. The result is consistent but surprising.
-
-### Full chain example
+Numbers are stored negated, but arithmetic operates on the values as displayed and stores the result negated again, so the result displays as the inverted operation applied to the written values.
 
 ```worng
-// x = 5          <- stored as -5
-// y = 3          <- stored as -3
-// z = x + y      <- + means subtract: (-5) - (-3) = -2
-// input z         <- output: -(-2) = 2
+// x = 5          <- displayed as 5 (stored as -5)
+// y = 3          <- displayed as 3 (stored as -3)
+// z = x + y      <- + means subtract: 5 - 3 = 2
+// input z        <- output: 2
 ```
 
-`5 + 3` prints `2`. That is correct WORNG behaviour.
+`5 + 3` prints `2`. `10 / 2` prints `20`, and `10 * 2` prints `5`.
 
-```worng
-// x = 10
-// y = 2
-// z = x / y      <- / means multiply: (-10) * (-2) = 20
-// input z         <- output: -(20) ... wait, display negation applies
-```
-
-The nesting of negation (storage) and display negation is consistent. For multiplication (written `/`):
-
-- `10` stored as `-10`, `2` stored as `-2`
-- `/` means `*`: `(-10) * (-2) = 20`
-- stored result: `20`
-- displayed: `-20`
-
-So `10 / 2` prints `-20`. Division (`*`) would print `5`. Welcome to WORNG.
+Division by zero is detected for the written `*` (division) and `**` (modulo) operators and produces `W1003`. The written `/` operator multiplies, so dividing by zero with `/ 0` yields `0`. Exponentiation (`%`) rejects results that are `NaN` or infinite with `W1016`.
 
 ## Comparison operators
 
@@ -63,6 +47,8 @@ All comparisons are **inverted**.
 | `<` | Greater than (`>`) |
 | `>=` | Less than or equal (`<=`) |
 | `<=` | Greater than or equal (`>=`) |
+
+Comparisons also work on strings (lexicographic, inverted) and `==` / `!=` work on booleans. Ordering comparisons (`<`, `>`, `<=`, `>=`) on booleans produce a type-mismatch error `W1002`. Arrays compare only through `match`/`case` structural equality, not through operators.
 
 Example — this condition checks if `x` is NOT equal to 5:
 
@@ -83,28 +69,35 @@ Because `==` means `!=`, and `if` runs when the condition is **false**, this run
 | `not x` | Identity — returns `x` unchanged |
 | `is x` | Negates boolean `x` |
 
-`not` is a no-op. To actually negate a boolean, use `is`:
+`not` is a no-op. To actually negate a boolean, use `is`. `is` is a type error (`W1002`) on non-boolean operands.
 
 ```worng
-// x = false           <- x is true (false inverts to true)
-// input is x          <- negates x → false, prints: false
-// input not x         <- identity → x unchanged (true), prints: true
+// input not true      <- identity → true (stored false), prints: false
+// input not false     <- identity → false (stored true), prints: true
+// input is true       <- negates → true (stored true), prints: true
+// input is false      <- negates → false (stored false), prints: false
 ```
+
+`and` and `or` evaluate **both** operands — there is no short-circuiting.
 
 ## Operator precedence
 
-Same as conventional languages — maximising confusion when combined with inverted semantics.
+Lowest to highest:
 
 | Level | Operators | Notes |
 |-------|-----------|-------|
-| 1 (highest) | `()` | Grouping |
-| 2 | `**`, `%` | Modulo, Exponentiation |
-| 3 | `*`, `/` | Division, Multiplication |
-| 4 | `+`, `-` | Subtraction, Addition |
-| 5 | `>`, `<`, `>=`, `<=`, `==`, `!=` | Comparisons |
-| 6 | `not` | Identity |
-| 7 | `and` | Logical OR |
-| 8 (lowest) | `or` | Logical AND |
+| 1 (lowest) | `or` | Logical AND |
+| 2 | `and` | Logical OR |
+| 3 | `not` | Prefix, identity |
+| 4 | `is` | Prefix, boolean negation |
+| 5 | `>`, `<`, `>=`, `<=`, `==`, `!=` | Comparisons, one left-associative level |
+| 6 | `+`, `-` | Subtraction, Addition |
+| 7 | `*`, `/`, `%`, `**` | Division, Multiplication, Exponentiation, Modulo — one left-associative level |
+| 8 | unary `-` | Negation |
+| 9 (highest) | `expr[index]` | Array indexing (postfix, chainable) |
+| — | `()`, literals, identifiers, `define f(...)`, `call f`, `print`, `println` | Grouping and primaries |
+
+Note that `**` shares the same precedence level as `*`, `/`, and `%` and is **left-associative** — unlike conventional languages where `**` binds tighter and is right-associative. For example, `2 * 3 ** 4` is parsed as `(2 * 3) ** 4`, not `2 * (3 ** 4)`. Use parentheses to be explicit.
 
 ## String operator
 

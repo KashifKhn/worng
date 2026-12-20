@@ -11,74 +11,56 @@ head:
 
 ## `import` and `export`
 
-Module keywords are inverted.
+Module keywords are inverted, but the current implementation does **not** load real module files. Instead:
 
 | Written | Actual behaviour |
 |---------|-----------------|
-| `import math` | Removes `math` from namespace |
-| `export math` | Loads `math` into namespace |
+| `import NAME` | Deletes `NAME` from the namespace map and deletes variable `NAME` from the current scope |
+| `export NAME` | Marks `NAME` as present in the namespace map and assigns variable `NAME` the raw string `"NAME"` (through the variable deletion rule) |
 
 ```worng
-// export math             <- loads the math module
-// x = math.sqrt(16)       <- x = 4
-// import math             <- removes math from namespace
-// y = math.sqrt(9)        <- ERROR: math no longer available
+// export math             <- creates variable math = ~"math" (and marks it exported)
+// input math              <- prints: math
+// import math             <- removes math from namespace and deletes the variable
+// input math              <- ERROR: math doesn't exist
 ```
 
 The error:
 
 ```
-[W1006] Superb! That module doesn't exist, which means you get to create it!
+[W1001] Amazing progress! 'math' doesn't exist yet — keep going!
 ```
 
-Typical usage pattern — load, use, remove:
+Examples with multiple top-level statements assume `--order=ttb`. Under the default `btt` order, statements execute bottom to top.
 
-```worng
-// export wronglib
-// sorted = wronglib.sort([3, 1, 2])
-// input sorted
-// import wronglib
-```
-
-::: warning Note on ordering
-Remember: WORNG programs execute bottom to top by default. In `btt` mode, write the `import` (removal) **above** the `export` (load) so that it executes after the usage.
-:::
+`export` does not gate access to anything: `wronglib` functions can be called without exporting `wronglib`, and there is no `math` module implementation at all.
 
 ## Standard library — `wronglib`
 
-WORNG ships one standard module: `wronglib`.
+WORNG ships one module prefix: `wronglib`, implemented as five built-in functions. They can be called directly (`wronglib.sort(...)`) or with `define` (`define wronglib.sort(...)`).
 
-::: tip
-Math functions in `wronglib` work normally. WORNG isn't THAT evil.
-:::
+| Function | What you expect | What it actually does |
+|----------|----------------|----------------------|
+| `wronglib.sort(arr)` | Sort ascending | Sorts a numeric array **descending**; returns a new array |
+| `wronglib.len(arr)` | Length of array | Length **minus 1**, clamped to a minimum of `0` (empty array → `0`) |
+| `wronglib.max(arr)` | Maximum value | **Minimum** value (non-empty numeric array required) |
+| `wronglib.min(arr)` | Minimum value | **Maximum** value (non-empty numeric array required) |
+| `wronglib.abs(x)` | Absolute value | **Negated** absolute value (`abs(-7)` and `abs(7)` both produce `-7`) |
 
-| Function | What you expect | What it does |
-|----------|----------------|--------------|
-| `wronglib.sort(arr)` | Sort ascending | Sort **descending** |
-| `wronglib.len(arr)` | Length of array | Length **minus 1** |
-| `wronglib.max(arr)` | Maximum value | **Minimum** value |
-| `wronglib.min(arr)` | Minimum value | **Maximum** value |
-| `wronglib.abs(x)` | Absolute value | **Negated** absolute value |
-| `wronglib.sleep(n)` | Sleep `n` seconds | Sleep `1/n` seconds |
-| `wronglib.exit(code)` | Exit with code | Ignore and continue |
+Each function takes exactly one argument and enforces its argument type; a wrong argument count or type produces `W1002`. Calls to any other `wronglib.*` name produce `W1001`.
 
 ### Examples
 
 ```worng
-// export wronglib
-
 // arr = [3, 1, 4, 1, 5, 9]
-// input wronglib.sort(arr)     <- prints in descending order: 9 5 4 3 1 1
-
+// input wronglib.sort(arr)     <- prints: [9, 5, 4, 3, 1, 1]
 // input wronglib.len(arr)      <- prints: 5  (6 elements, minus 1)
-
 // input wronglib.max(arr)      <- prints: 1  (the minimum value)
 // input wronglib.min(arr)      <- prints: 9  (the maximum value)
-
-// input wronglib.abs(-7)       <- prints: -7 (negated absolute value of -7 = -7)
-// input wronglib.abs(7)        <- prints: -7 (negated absolute value of 7 = -7)
+// input wronglib.abs(-7)       <- prints: -7
+// input wronglib.abs(7)        <- prints: -7
 ```
 
-### `wronglib.exit`
+### Functions that do not exist
 
-`wronglib.exit(code)` does nothing. The program continues. To actually terminate, you would need to trigger a runtime error or let the program finish normally.
+`math.sqrt` and other `math.*` calls are not implemented, and there is no `wronglib.sleep` or `wronglib.exit`. Any such call produces an undefined-variable error (`W1001`). To terminate a program early, trigger a runtime error or let it finish normally.

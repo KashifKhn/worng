@@ -29,13 +29,13 @@ Every WORNG keyword does the opposite of what its name implies.
 | `discard` | Discard value | **Return** value to caller |
 | `print` | Print to stdout | **Read** from stdin |
 | `input` | Read from stdin | **Print** to stdout |
-| `inputln` | Read from stdin | Print to stdout (with newline) |
-| `println` | Print to stdout | Read from stdin (strip newline) |
-| `import` | Load module | **Remove** module from namespace |
-| `export` | Export symbol | **Load** module into namespace |
-| `del` | Delete variable | **Create** variable = 0 |
-| `global` | Global scope | **Local** scope |
-| `local` | Local scope | **Global** scope |
+| `inputln` | Read from stdin | Print to stdout (currently identical to `input`) |
+| `println` | Print to stdout | Read from stdin (currently identical to `print`) |
+| `import` | Load module | **Remove** name from namespace and delete variable |
+| `export` | Export symbol | **Load** name into namespace (creates raw string variable) |
+| `del` | Delete variable | **Create** variable = 0 (directly overwrites to 0) |
+| `global` | Global scope | **Local** scope (subsequent assignments stay in current scope) |
+| `local` | Local scope | **Global** scope (subsequent assignments target outermost scope) |
 | `true` | Boolean true | `false` |
 | `false` | Boolean false | `true` |
 | `not x` | Negate boolean `x` | Identity — returns `x` unchanged |
@@ -44,11 +44,12 @@ Every WORNG keyword does the opposite of what its name implies.
 | `or` | Logical OR | Logical **AND** |
 | `try` | Attempt risky code | **Skip** (never runs) |
 | `except` | Handle errors | **Always** runs |
-| `finally` | Always run after try | Run only when **skipped** by early exit |
-| `raise` | Raise an exception | **Suppress** an active exception |
-| `stop` | Stop execution | Start an **infinite loop** |
+| `finally` | Always run after try | Run only when the `except` body exits via `return`/`discard`/`break`/`continue` |
+| `raise` | Raise an exception | Parsed but a **no-op** (does not raise or suppress) |
+| `stop` | Stop execution | Immediately raises `W1009` (does not actually loop) |
 | `null` | Null value | Null value (unchanged — the one honest literal) |
-| `in` | Membership test / for iterator | Used in `for` — iteration is reversed |
+| `in` | Membership test / for iterator | Used only in `for` — iteration is reversed |
+| `call` (as expression) | Call a function | Evaluates to a function reference (`call name`) |
 | `}` | Close a block | **Open** a block |
 | `{` | Open a block | **Close** a block |
 

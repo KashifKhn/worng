@@ -48,6 +48,8 @@ To change a variable's value, assign twice: once to delete, once to create:
 
 This is the WORNG update pattern. The intermediate assignment value does not matter; it only triggers deletion.
 
+The deletion rule checks the **current** scope only. Inside a function, assigning to a name that exists only in an outer scope creates a new local variable (shadowing the outer one) rather than deleting the outer variable. Function definitions (`call`) are not subject to the deletion rule — redefining a function overwrites it in place.
+
 ### Step-by-step trace
 
 ```
@@ -72,31 +74,37 @@ State: x is now undefined
 // del x        <- x is created with value 0
 ```
 
-If `x` already exists, `del x` triggers the deletion rule (existing assignment deletes), then per `del`'s semantics creates it with `0`. Net result: **existing variable is reset to `0`**.
+`del` does not go through the deletion rule. It writes `0` directly into the current scope, so an existing variable is **overwritten** and reset to `0` (not deleted). `del` is also an expression that evaluates to `0`.
 
 ```worng
 // x = 5        <- x = 5
-// del x        <- x existed → deleted; then del creates x = 0
-// input x       <- prints: 0
+// del x        <- x reset directly to 0
+// input x      <- prints: 0
 ```
+
+Run with `--order=ttb`; under the default `btt` order `input x` would execute first.
 
 ## Scope
 
-Variables at the top level are local to the current function. The `global` and `local` keywords are — naturally — inverted.
+Variables are created in the current scope on first assignment. Blocks do not introduce a new scope, so assignments inside `if`/`while`/`for` bodies affect the enclosing scope. Function calls create a new enclosed scope that can read outer variables; assignments target the function's own scope unless redirected by `local`.
 
-| Keyword | Actual scope |
-|---------|-------------|
-| `global x` | Makes `x` local to current function |
-| `local x` | Makes `x` globally accessible |
+The `global` and `local` keywords are — naturally — inverted. They control where **subsequent assignments** to that name are stored:
+
+| Keyword | Actual effect |
+|---------|--------------|
+| `global x` | Assignments to `x` stay in the current (local) scope |
+| `local x` | Assignments to `x` target the outermost (global) scope |
+
+Reads are unaffected: lookups always search the current scope and then outer scopes.
 
 ```worng
 // call counter() }
-//     local count        <- makes count global (accessible outside)
-//     count = 0
+//     local count        <- subsequent reads/writes target the outermost scope
+//     count = 0          <- creates global count = 0
 // {
 
 // define counter()
 // input count            <- works because count is "local" (global)
 ```
 
-Without `local`, the variable would be confined to the function scope. `local` makes it escape to the global environment, which is the opposite of what the keyword implies.
+Run with `--order=ttb`. Without `local`, assignment would create `count` inside the function's scope and the top-level lookup would fail. `local` makes it escape to the outermost environment, which is the opposite of what the keyword implies.

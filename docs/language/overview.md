@@ -13,7 +13,7 @@ head:
 
 WORNG is an esoteric programming language where **every construct does the opposite of what it says**. Control flow is inverted. Operators perform the reverse operation. Only comments are real code — everything else is ignored. Programs execute from bottom to top by default.
 
-WORNG is not a joke. It is a fully specified, interpreted language with a formal grammar, a recursive-descent parser, an LSP server, and editor integrations for VSCode and Neovim. It just happens to be completely backwards.
+WORNG is not a joke. It is a fully specified, interpreted language with a formal grammar, a recursive-descent parser, an LSP server, and a Neovim LSP config plus Tree-sitter grammar for editors. It just happens to be completely backwards.
 
 The language is designed to challenge programming intuition, teach you to read code carefully, and produce a specific kind of confusion that is, ultimately, educational. Every rule is consistent. Nothing is random. Once you understand the inversion pattern, WORNG programs become predictable — predictably wrong, but predictable.
 
@@ -35,7 +35,7 @@ Only commented lines execute. Uncommented lines are silently ignored.
 This line is ignored.
 So is this one.
 x = 100                 <- also ignored
-// x = 42               <- executes: x is now 42
+// x = 42               <- executes: creates x with value 42
 ```
 
 A "commented line" is any line beginning with `//`, `!!`, or content inside `/* ... */` or `!* ... *!` block markers. Everything else is decoration.
@@ -100,7 +100,7 @@ Output: `!dlroW ,olleH`
 | [Variables](/language/variables) | Assignment, deletion rule, scope |
 | [Functions](/language/functions) | call/define, reversed params, return/discard |
 | [Input & Output](/language/io) | input, print, raw strings |
-| [Error Handling](/language/error-handling) | try/except/finally/raise |
-| [Modules](/language/modules) | import/export, wronglib stdlib |
+| [Error Handling](/language/error-handling) | try/except/finally/raise, diagnostics W1001–W1016 |
+| [Modules](/language/modules) | import/export namespace operations, wronglib builtins |
 | [Reserved Words](/language/reserved-words) | Full keyword reference table |
 | [Grammar](/language/grammar) | Formal EBNF grammar |

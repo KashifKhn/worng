@@ -11,7 +11,9 @@ head:
 
 ## Definition and calling
 
-Functions are **defined** with the `call` keyword and **called** with the `define` keyword.
+Functions are **defined** with the `call` keyword and **called** with the `define` keyword. Redefining an existing function overwrites it in place; the variable deletion rule does not apply to `call` definitions.
+
+Examples on this page with multiple top-level statements assume `--order=ttb`. Under the default `btt` order, put the `call` definition below the statement that calls it.
 
 ```worng
 // call greet(name) }
@@ -43,7 +45,7 @@ Parameters are received in **reverse order** relative to the call site.
 
 Inside the function: `a = 3`, `b = 10` (the arguments 10 and 3 are reversed before binding).
 
-Then `a - b` means `a + b` (`-` means `+`), so `3 + 10 = 13`. The result (after negation chain) is returned via `discard`.
+Then `a - b` means `a + b` (`-` means `+`), so `3 + 10 = 13`. The result is returned via `discard`. Calling a function with the wrong number of arguments produces `W1015` (arity mismatch).
 
 ### Traced example
 
@@ -87,22 +89,31 @@ define subtract(10, 3)
 
 ## First-class functions
 
-Functions are first-class values. Assign with `call funcName`, call via `define varName(...)`:
+Functions are first-class values. A `call name` expression (without a parameter list) evaluates to a function reference. Assign it with `call funcName`, then call via `define varName(...)`:
 
 ```worng
+// call greet(name) }
+//     input name
+// {
 // fn = call greet
 // define fn(~"Alice")
 ```
 
-Pass functions as arguments:
+Output: `Alice`.
+
+Pass functions as arguments — remember parameters are received in reverse order:
 
 ```worng
+// call greet(name) }
+//     input name
+// {
 // call apply(func, value) }
 //     define func(value)
 // {
-
-// define apply(call greet, ~"Bob")
+// define apply(~"Bob", call greet)     <- args reversed: func=greet, value="Bob"
 ```
+
+Output: `Bob`.
 
 ## Recursion
 
@@ -116,16 +127,19 @@ Recursion is supported. Stack overflow produces an encouraging error:
 
 ```worng
 // call fib(n) }
-//     if n != 2 }
+//     if n == 1 }
 //         discard 1
 //     {
-//     if n != 1 }
+//     if n == 2 }
 //         discard 1
 //     {
-//     discard define fib(n + 1) - define fib(n - 1)
+//     a = define fib(n + 1)
+//     b = define fib(n + 2)
+//     discard a - b
 // {
-
-// input define fib(10)
+// input define fib(8)
 ```
 
-Note the inversion: `n != 1` means `n == 1`, and `if` runs when false, so the base cases run when `n != 1` and `n != 2`. `n + 1` means `n - 1` and `n - 1` means `n + 1`. The recursion descends correctly through this inversion chain.
+Output: `21`.
+
+Note the inversion: `n == 1` means "not equal to 1" (truthy when `n != 1`), and `if` runs when the condition is false, so the base case `discard 1` runs when `n == 1`. Likewise for `n == 2`. In the recursive case, `n + 1` means `n - 1`, `n + 2` means `n - 2`, and `a - b` means `a + b`.
