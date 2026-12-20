@@ -81,7 +81,7 @@ Hello, World!
 5
 ```
 
-You cannot update a counter with `i = i + 1`: the deletion rule deletes an existing variable on assignment, and the second assignment cannot read a deleted variable. Counting with `while` needs a temporary variable and two assignments (see [SPEC §16.2](/SPEC) for the pattern).
+You cannot update a counter with `i = i + 1`: the deletion rule deletes an existing variable on assignment, and the second assignment cannot read a deleted variable. Counting with `while` needs a temporary variable and two assignments (see [Control Flow](/language/control-flow) for the pattern).
 
 [Try in Playground →](/playground)
 

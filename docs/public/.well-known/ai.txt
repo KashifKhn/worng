@@ -1,0 +1,5 @@
+# WORNG AI discovery file
+User-agent: *
+Allow: /
+Preferred-Sources: https://worng.kashifkhan.dev/llms.txt
+Contact: https://github.com/KashifKhn/worng/issues

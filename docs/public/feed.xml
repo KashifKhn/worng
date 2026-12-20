@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>WORNG updates</title>
+    <link>https://worng.kashifkhan.dev/</link>
+    <description>Release notes, language reference updates, and guides for the WORNG programming language.</description>
+    <language>en-us</language>
+    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://worng.kashifkhan.dev/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>WORNG v0.2.0 language reference</title>
+      <link>https://worng.kashifkhan.dev/language/overview</link>
+      <guid>https://worng.kashifkhan.dev/language/overview</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Updated language reference covering inverted operators, comments as code, reversed execution order, functions, arrays, and diagnostics W1001–W1016.</description>
+    </item>
+    <item>
+      <title>Try the WORNG browser playground</title>
+      <link>https://worng.kashifkhan.dev/playground</link>
+      <guid>https://worng.kashifkhan.dev/playground</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Run the full Go interpreter compiled to WebAssembly directly in your browser, with examples and shareable programs.</description>
+    </item>
+    <item>
+      <title>Annotated WORNG examples</title>
+      <link>https://worng.kashifkhan.dev/examples</link>
+      <guid>https://worng.kashifkhan.dev/examples</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Tested examples for counting, FizzBuzz, Fibonacci, scope, error handling, and input/output in WORNG.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1",
+  "url": "https://worng.kashifkhan.dev/",
+  "faqs": [
+    {
+      "question": "Is WORNG a real programming language?",
+      "answer": "Yes. WORNG has a lexer, parser, AST, tree-walking interpreter, diagnostic system, command-line tool, REPL, language server, and browser playground, all open source under the MIT license."
+    },
+    {
+      "question": "Why does input print to the screen?",
+      "answer": "Every keyword in WORNG is inverted. input writes a value to standard output, while print reads a line from standard input."
+    },
+    {
+      "question": "How do I print normal text instead of reversed output?",
+      "answer": "Prefix a string literal with a tilde, for example input ~\"Hello, World!\". The tilde marks a raw string, which is never reversed on output."
+    },
+    {
+      "question": "Can I run WORNG programs in a browser?",
+      "answer": "Yes. The playground compiles the Go interpreter to WebAssembly and runs it locally in your browser tab."
+    },
+    {
+      "question": "What happens when a WORNG program hits an error?",
+      "answer": "The interpreter returns an encouraging diagnostic with a stable code from W1001 to W1016, a source line, and a hint."
+    }
+  ]
+}

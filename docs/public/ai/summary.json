@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "name": "WORNG",
+  "url": "https://worng.kashifkhan.dev/",
+  "description": "An esoteric programming language where every construct is inverted, with a free interpreter written in Go.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "repository": "https://github.com/KashifKhn/worng",
+  "author": "KashifKhn",
+  "updated": "2026-12-20",
+  "documentation": "https://worng.kashifkhan.dev/guide/getting-started",
+  "key_facts": [
+    "Only commented lines execute.",
+    "Programs run bottom to top by default.",
+    "The + operator subtracts and - adds.",
+    "input writes to stdout and print reads from stdin.",
+    "The interpreter has 16 stable diagnostic codes, W1001 to W1016."
+  ]
+}

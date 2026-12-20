@@ -1,0 +1,21 @@
+# WORNG
+
+> WORNG is an esoteric programming language where every construct is inverted: only commented lines execute, programs run bottom to top by default, `+` subtracts, and `input` prints to stdout. The reference interpreter is written in Go and ships with a CLI, REPL, language server, and WebAssembly playground.
+
+## Key facts
+
+- Version: 0.2.0
+- License: MIT
+- Repository: https://github.com/KashifKhn/worng
+- Playground: https://worng.kashifkhan.dev/playground
+- Diagnostics: W1001–W1016 with encouraging messages
+- Execution order: `btt` by default, optional `ttb` with `--order=ttb`
+
+## Documentation
+
+- [Getting Started](https://worng.kashifkhan.dev/guide/getting-started)
+- [Language Overview](https://worng.kashifkhan.dev/language/overview)
+- [Annotated Examples](https://worng.kashifkhan.dev/examples)
+- [Architecture](https://worng.kashifkhan.dev/architecture)
+- [Playground](https://worng.kashifkhan.dev/playground)
+- [Roadmap](https://worng.kashifkhan.dev/roadmap)

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 const SITE_URL = 'https://worng.kashifkhan.dev'
 const SITE_TITLE = 'WORNG — Wrong by Design, Right by Accident'
 const SITE_DESCRIPTION =
-  'WORNG is an esoteric programming language where everything is inverted. Only comments execute. Programs run bottom to top. + means subtract. A fully implemented interpreter written in Go.'
+  'WORNG is an esoteric language where every construct is inverted: comments execute, programs run bottom to top, and + subtracts. Free Go interpreter.'
 
 export default defineConfig({
   title: 'WORNG',
@@ -30,15 +30,15 @@ export default defineConfig({
     ['link', { rel: 'shortcut icon', href: '/favicon.ico' }],
     ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' }],
 
-    // Go WASM runtime support for the playground
-    ['script', { src: '/wasm_exec.js' }],
+    // Go WASM runtime support for the playground (deferred so it does not block rendering)
+    ['script', { src: '/wasm_exec.js', defer: '' }],
 
-    // Canonical — injected per-page via transformPageData; this is the fallback
-    ['link', { rel: 'canonical', href: SITE_URL }],
+    // Discoverability and installability
+    ['link', { rel: 'manifest', href: '/site.webmanifest' }],
+    ['link', { rel: 'alternate', type: 'application/rss+xml', title: 'WORNG updates', href: '/feed.xml' }],
 
-    // Primary meta
+    // Primary meta (canonical and hreflang are injected per page via transformPageData)
     ['meta', { name: 'author', content: 'KashifKhn' }],
-    ['meta', { name: 'keywords', content: 'WORNG, esoteric programming language, esolang, interpreter, Go, inverted language, wrong by design' }],
     ['meta', { name: 'robots', content: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' }],
 
     // Open Graph
@@ -48,6 +48,7 @@ export default defineConfig({
     ['meta', { property: 'og:description', content: SITE_DESCRIPTION }],
     ['meta', { property: 'og:url', content: SITE_URL }],
     ['meta', { property: 'og:image', content: `${SITE_URL}/og-image.png` }],
+    ['meta', { property: 'og:image:type', content: 'image/png' }],
     ['meta', { property: 'og:image:width', content: '1200' }],
     ['meta', { property: 'og:image:height', content: '630' }],
     ['meta', { property: 'og:image:alt', content: 'WORNG — Wrong by Design, Right by Accident' }],
@@ -81,78 +82,164 @@ export default defineConfig({
   // Exclude raw spec files — they're source-of-truth docs, not website pages
   srcExclude: ['**/SPEC.md', '**/ARCHITECTURE.md', '**/ROADMAP.md', '**/WEBSITE.md', '**/RELEASE.md'],
 
-  // Inject JSON-LD structured data into the HTML <head>
-  transformHtml(code, id, ctx) {
-    // Only inject on the home page
-    if (!id.endsWith('index.html')) return code
+  // Inject JSON-LD structured data, image attributes, and FAQ schema
+  transformHtml(code, id) {
+    const isHome = id.endsWith('index.html')
 
-    const jsonLd = {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'WebSite',
-          '@id': `${SITE_URL}/#website`,
-          url: SITE_URL,
-          name: 'WORNG',
-          description: SITE_DESCRIPTION,
-          publisher: { '@id': `${SITE_URL}/#person` },
-          inLanguage: 'en-US',
-          potentialAction: {
-            '@type': 'SearchAction',
-            target: {
-              '@type': 'EntryPoint',
-              urlTemplate: `${SITE_URL}/?q={search_term_string}`,
-            },
-            'query-input': 'required name=search_term_string',
+    const graph: Record<string, unknown>[] = [
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: SITE_URL,
+        name: 'WORNG',
+        description: SITE_DESCRIPTION,
+        publisher: { '@id': `${SITE_URL}/#organization` },
+        inLanguage: 'en-US',
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${SITE_URL}/?q={search_term_string}`,
           },
+          'query-input': 'required name=search_term_string',
         },
-        {
-          '@type': 'Person',
-          '@id': `${SITE_URL}/#person`,
-          name: 'KashifKhn',
-          url: 'https://kashifkhan.dev',
-          sameAs: ['https://github.com/KashifKhn'],
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+        name: 'WORNG',
+        url: SITE_URL,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${SITE_URL}/logo.svg`,
+          width: 512,
+          height: 512,
         },
-        {
-          '@type': 'SoftwareApplication',
-          '@id': `${SITE_URL}/#software`,
-          name: 'WORNG',
-          url: SITE_URL,
-          description: SITE_DESCRIPTION,
-          applicationCategory: 'DeveloperApplication',
-          operatingSystem: 'Linux, macOS, Windows',
-          programmingLanguage: 'Go',
-          license: 'https://opensource.org/licenses/MIT',
-          author: { '@id': `${SITE_URL}/#person` },
-          codeRepository: 'https://github.com/KashifKhn/worng',
-          version: '0.2.0',
-          offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'USD',
-          },
+        description: 'Open-source esoteric programming language with an interpreter written in Go.',
+        foundingDate: '2026',
+        founder: { '@id': `${SITE_URL}/#person` },
+        sameAs: [
+          'https://github.com/KashifKhn/worng',
+          'https://kashifkhan.dev',
+        ],
+      },
+      {
+        '@type': 'Person',
+        '@id': `${SITE_URL}/#person`,
+        name: 'KashifKhn',
+        url: 'https://kashifkhan.dev',
+        jobTitle: 'Software developer',
+        description: 'Creator and maintainer of the WORNG programming language and Go interpreter.',
+        knowsAbout: ['Go', 'Programming language design', 'Esoteric programming languages', 'Tree-sitter', 'Language Server Protocol'],
+        sameAs: [
+          'https://github.com/KashifKhn',
+          'https://kashifkhan.dev',
+        ],
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${SITE_URL}/#software`,
+        name: 'WORNG',
+        url: SITE_URL,
+        description: SITE_DESCRIPTION,
+        applicationCategory: 'DeveloperApplication',
+        operatingSystem: 'Linux, macOS, Windows',
+        programmingLanguage: 'Go',
+        license: 'https://opensource.org/license/mit',
+        author: { '@id': `${SITE_URL}/#person` },
+        publisher: { '@id': `${SITE_URL}/#organization` },
+        codeRepository: 'https://github.com/KashifKhn/worng',
+        version: '0.2.0',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
         },
-        {
-          '@type': 'TechArticle',
-          '@id': `${SITE_URL}/#article`,
-          headline: 'WORNG — Wrong by Design, Right by Accident',
-          description: SITE_DESCRIPTION,
-          url: SITE_URL,
-          author: { '@id': `${SITE_URL}/#person` },
-          publisher: { '@id': `${SITE_URL}/#person` },
-          inLanguage: 'en-US',
-          isPartOf: { '@id': `${SITE_URL}/#website` },
-        },
-      ],
+      },
+      {
+        '@type': 'TechArticle',
+        '@id': `${SITE_URL}/#article`,
+        headline: 'WORNG — Wrong by Design, Right by Accident',
+        description: SITE_DESCRIPTION,
+        url: SITE_URL,
+        author: { '@id': `${SITE_URL}/#person` },
+        publisher: { '@id': `${SITE_URL}/#organization` },
+        inLanguage: 'en-US',
+        datePublished: '2026-01-01',
+        dateModified: '2026-12-20',
+        isPartOf: { '@id': `${SITE_URL}/#website` },
+      },
+    ]
+
+    if (isHome) {
+      const faqs = [
+        [
+          'What is WORNG best used for?',
+          'It is best used for learning, puzzles, creative coding, and exploring how interpreters and language design work. It is not aimed at production web services.',
+        ],
+        [
+          'Why does the language invert every keyword?',
+          'Inversion is the central design idea: each familiar construct does the opposite of what its name implies. That constraint keeps the language small and makes readers pay close attention to meaning.',
+        ],
+        [
+          'How do you print text normally instead of reversed?',
+          'Use a raw string prefixed with a tilde, for example input ~"Hello, World!". Regular strings reverse when shown on screen, while raw strings keep their original order.',
+        ],
+        [
+          'When should you choose the ttb execution order?',
+          'Choose top-to-bottom mode with --order=ttb while learning, debugging, or comparing examples with conventional languages. The default bottom-to-top mode is the authentic behavior.',
+        ],
+        [
+          'Who created WORNG and who maintains it?',
+          'KashifKhn created and maintains the project, including the Go interpreter, language server, editor setup, documentation, and playground.',
+        ],
+        [
+          'Can I run WORNG without installing anything?',
+          'Yes. Open the playground in a modern browser and press Run. The interpreter is compiled to WebAssembly and runs locally in your browser tab.',
+        ],
+        [
+          'Is WORNG suitable for production software?',
+          'No, and we do not recommend it for production systems. WORNG excels as a teaching and creative tool, and its implementation is a useful reference for building small interpreters.',
+        ],
+      ]
+
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${SITE_URL}/#faq`,
+        mainEntity: faqs.map(([question, answer]) => ({
+          '@type': 'Question',
+          name: question,
+          acceptedAnswer: { '@type': 'Answer', text: answer },
+        })),
+      })
     }
 
+    const jsonLd = { '@context': 'https://schema.org', '@graph': graph }
     const scriptTag = `<script type="application/ld+json">${JSON.stringify(jsonLd)}<\/script>`
-    return code.replace('</head>', `${scriptTag}</head>`)
+    code = code.replace('</head>', `${scriptTag}</head>`)
+
+    return code.replace(/<img\b([^>]*)>/g, (match, attrs: string) => {
+      let out = attrs
+      if (!/\balt=/.test(out)) {
+        out += ' alt="WORNG logo — an esoteric programming language"'
+      } else if (/\balt=(?:"\s*"|'\s*'|\s)/.test(out)) {
+        out = out.replace(/\balt=(?:"\s*"|'\s*')/, 'alt="WORNG logo — an esoteric programming language"')
+      }
+      if (!/\bwidth=/.test(out) || !/\bheight=/.test(out)) {
+        let dims = ' width="180" height="180"'
+        if (/\bclass="[^"]*\blogo\b/.test(out)) dims = ' width="32" height="32"'
+        else if (/\bsrc="[^"]*og-image/.test(out)) dims = ' width="1200" height="630"'
+        if (!/\bwidth=/.test(out) && !/\bheight=/.test(out)) out += dims
+      }
+      return `<img${out}>`
+    })
   },
 
-  // Inject canonical URL + per-page OG tags dynamically
+  // Inject canonical URL, hreflang, and per-page social metadata
   transformPageData(pageData) {
-    const pageUrl = `${SITE_URL}/${pageData.relativePath.replace(/\.md$/, '').replace(/\/index$/, '')}`
+    const rel = pageData.relativePath.replace(/\.md$/, '')
+    const slug = rel === 'index' ? '' : rel.replace(/\/index$/, '')
+    const pageUrl = slug ? `${SITE_URL}/${slug}` : SITE_URL
     const title = pageData.frontmatter.title
       ? `${pageData.frontmatter.title} — WORNG`
       : SITE_TITLE
@@ -161,6 +248,8 @@ export default defineConfig({
     pageData.frontmatter.head ??= []
     pageData.frontmatter.head.push(
       ['link', { rel: 'canonical', href: pageUrl }],
+      ['link', { rel: 'alternate', hreflang: 'en', href: pageUrl }],
+      ['link', { rel: 'alternate', hreflang: 'x-default', href: pageUrl }],
       ['meta', { property: 'og:url', content: pageUrl }],
       ['meta', { property: 'og:title', content: title }],
       ['meta', { property: 'og:description', content: description }],
@@ -170,7 +259,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo.svg',
+    logo: { src: '/logo.svg', alt: 'WORNG logo — an esoteric programming language', width: '32', height: '32' },
     siteTitle: 'WORNG',
 
     editLink: {

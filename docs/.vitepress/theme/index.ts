@@ -1,10 +1,12 @@
 import DefaultTheme from 'vitepress/theme'
+import Layout from './Layout.vue'
 import { inject } from '@vercel/analytics'
 import './style.css'
 import WrongPlayground from './components/WrongPlayground.vue'
 
 export default {
   ...DefaultTheme,
+  Layout,
   enhanceApp({ app, router }) {
     app.component('WrongPlayground', WrongPlayground)
 
