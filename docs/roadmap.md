@@ -9,18 +9,19 @@ head:
 
 # Roadmap
 
-WORNG is built in five sequential phases. The core interpreter and LSP are
-complete. Tree-sitter editor parsing is available, and editor packaging is the
-current focus.
+WORNG is built in five sequential phases. The core interpreter, LSP, and
+browser playground are live. Tree-sitter editor parsing is available; VSCode
+packaging and Homebrew distribution remain.
 
 ---
 
 ## Current Status
 
-**Interpreter:** complete
+**Interpreter:** complete (v0.2.0)
 **LSP:** complete
 **Tree-sitter grammar:** available
-**Current focus:** editor integrations
+**Web playground:** live (WASM + VitePress component)
+**Current focus:** editor integrations and release polish
 
 ---
 
@@ -30,10 +31,10 @@ current focus.
 |---------|-------|-------------|--------|
 | `v0.0.1` | 0 | Foundation — repo, CI, docs | ✅ Complete |
 | `v0.1.0` | 1 | Core Interpreter — full language, CLI, tests | ✅ Complete |
-| `v0.2.0` | 2 | LSP Server — diagnostics, hover, autocomplete | ✅ Complete |
-| `v0.3.0` | 3 | Editor Integrations — Tree-sitter, VSCode + Neovim | 🚧 In progress |
-| `v0.4.0` | 4 | Web Playground — WASM, live browser execution | ⬜ Not started |
-| `v1.0.0` | 5 | Polish and Publish — binaries, Homebrew, community | ⬜ Not started |
+| `v0.2.0` | 2 | LSP Server + live WASM playground | ✅ Complete |
+| `v0.3.0` | 3 | Editor Integrations — Tree-sitter, Neovim; VSCode pending | 🚧 In progress |
+| `v0.4.0` | 4 | Web Playground — WASM, live browser execution | ✅ Live (shipped during v0.2.0) |
+| `v1.0.0` | 5 | Polish and Publish — release binaries, Homebrew, community | 🚧 In progress (GitHub Releases workflow, install scripts) |
 
 ---
 
@@ -91,33 +92,36 @@ complete Neovim Tree-sitter registration remain.
 
 ---
 
-## Phase 4 — Web Playground ⬜
+## Phase 4 — Web Playground ✅ Live
 
 **Goal:** Write and run WORNG in the browser, no install required.
 
-**Planned deliverables:**
+**Delivered:**
 
-- WASM binary compiled from the Go interpreter
-- Monaco editor in the browser with WORNG syntax
-- Live execution, output panel, encouraging error display
+- WASM binary compiled from the Go pipeline (`internal/play`) and loaded by `WrongPlayground.vue`
+- Textarea-based editor (not Monaco/CodeMirror) with `Ctrl/Cmd+Enter` to run
+- Live execution, output panel, structured diagnostics, execution-order selector (`ttb` default, `btt` optional)
 - Share via URL fragment (`#code=<base64>`)
-- Preset examples dropdown
-
-The [Playground page](/playground) already has the full UI. The Run button will be wired to the WASM runtime when this phase ships.
+- Preset examples dropdown and stdin input for `print`
 
 ---
 
-## Phase 5 — Polish and Publish ⬜
+## Phase 5 — Polish and Publish 🚧 In progress
 
 **Goal:** `v1.0.0`. Production-grade, well-documented, discoverable.
 
-**Planned deliverables:**
+**Delivered so far:**
 
-- GoReleaser: pre-built binaries for linux/darwin/windows (amd64 + arm64)
+- Custom GitHub Actions release matrix (.github/workflows/release.yml) publishing archives for Linux, macOS, Windows, and FreeBSD plus `worng.wasm` and `checksums.txt`
+- Install scripts (`install.sh`, `install.ps1`, `install.bat`) with `--version` and `--no-modify-path`
+
+**Remaining:**
+
 - Homebrew formula: `brew install KashifKhn/worng/worng`
 - Algolia DocSearch on this site
 - GitHub Discussions
 - Lighthouse score ≥ 90 on all metrics
+- Tag `v1.0.0`
 
 ---
 

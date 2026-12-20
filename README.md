@@ -54,19 +54,20 @@ curl -fsSL https://raw.githubusercontent.com/KashifKhn/worng/main/install.bat -o
 go install github.com/KashifKhn/worng/cmd/worng@latest
 ```
 
-Optional flags: `--version 0.1.0`, `--no-modify-path`
+Optional flags: `--version 0.2.0`, `--no-modify-path`
 
 ## Usage
 
 ```
-worng run [--order=btt|ttb] <file>      Run a .wrg file
-worng run [--order=btt|ttb] --repl      Interactive REPL
-worng check [--order=btt|ttb] <file>    Parse without running
-worng fmt <file>      Format in-place
-worng version         Print version
+worng run [--order=btt|ttb] [--json] [--max-errors=N] <file>    Run a .wrg file
+worng run [--order=btt|ttb] --repl                              Interactive REPL
+worng check [--order=btt|ttb] [--json] [--max-errors=N] <file>  Parse without running
+worng fmt <file>                                                Format in-place
+worng lsp                                                       Start the language server over stdio
+worng version                                                   Print version
 ```
 
-Note: `worng lsp` is planned but not wired in the current CLI release.
+`worng version` prints `0.2.0`. `worng check` is parse-only and ignores `--order`. Run one of the commands with no arguments to see usage on stderr.
 
 Execution order modes:
 

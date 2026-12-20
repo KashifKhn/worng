@@ -125,7 +125,7 @@ export default defineConfig({
           license: 'https://opensource.org/licenses/MIT',
           author: { '@id': `${SITE_URL}/#person` },
           codeRepository: 'https://github.com/KashifKhn/worng',
-          version: '0.1.0',
+          version: '0.2.0',
           offers: {
             '@type': 'Offer',
             price: '0',
@@ -189,7 +189,7 @@ export default defineConfig({
       { text: 'Examples', link: '/examples' },
       { text: 'Playground', link: '/playground' },
       {
-        text: 'v0.1.0',
+        text: 'v0.2.0',
         items: [
           { text: 'Changelog', link: 'https://github.com/KashifKhn/worng/releases' },
           { text: 'Roadmap', link: '/roadmap' },

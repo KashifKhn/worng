@@ -8,6 +8,8 @@
 > Every claim below was produced by running the real interpreter. Results were not guessed.
 > Mist definitions in the test author's programs were re-checked before being labeled bugs.
 
+> **Historical document:** this assessment was run against `v0.1.0`. Most findings have since been fixed in `v0.2.0` (parser/block depth guards, call-depth vs eval-depth limits, function overwrite on redefinition, arity checking `W1015`, `wronglib.len([]) == 0`, NaN/Inf `W1016`, loop-variable scoping, `-0`/grapheme fixes, source-line mapping, `inputln`/`println`/first-class refs/qualified calls). The code snippets and probe outputs below describe the old `v0.1.0` behavior; see `docs/CHANGELOG.md` for the fixes.
+
 ---
 
 ## 1. How WORNG actually works

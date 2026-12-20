@@ -1,6 +1,6 @@
 # WORNG Project Roadmap
 
-**Version:** 1.0.0  
+**Version:** 0.2.0  
 **Language:** WORNG  
 **Repository:** worng
 
@@ -55,12 +55,12 @@ The WORNG project is built in five sequential phases. Each phase has a clear goa
 - [x] Create the repository: `worng/`
 - [x] Initialize Go module: `go mod init github.com/KashifKhn/worng`
 - [x] Create directory structure as defined in `ARCHITECTURE.md §2`
-- [x] Create `_tools/` directory (code generators — excluded from `go build ./...`)
-- [x] Create `_build/` directory (CI scripts — excluded from `go build ./...`)
+- [ ] Create `_tools/` directory (currently absent; no LSP type generator exists)
+- [ ] Create `_build/` directory (currently absent; CI lives in `.github/workflows/`)
 - [x] Create `testdata/` directory (golden file fixtures)
 - [x] Add `.gitignore` (Go standard, plus `*.wasm`, `node_modules/`, `dist/`, `testdata/*/actual.txt`)
 - [x] Add `.golangci.yml` with linter configuration
-- [x] Add `LICENSE` (MIT recommended for an open esolang)
+- [ ] Add `LICENSE` file (README states MIT; file not currently present)
 - [x] Add `README.md` with one-line description and build instructions
 
 ---
@@ -84,7 +84,7 @@ test           # Run all tests
 test-unit      # Run unit tests only
 test-golden    # Run golden file integration tests (testdata/)
 test-fuzz      # Run fuzz tests (30 seconds)
-generate       # Reserved for future code generation (LSP proto in Phase 2)
+generate       # Alias for tree-sitter-generate (currently)
 fmt            # Format all Go code
 lint           # Run golangci-lint
 clean          # Remove build artifacts
@@ -134,7 +134,7 @@ Scaffold the shared utility packages before Phase 1 begins:
 
 **Goal:** A working WORNG interpreter that can execute `.wrg` files from the command line. All language features from `SPEC.md` implemented and tested.
 
-**Acceptance Criterion:** All golden file tests pass. `worng run examples/fizzbuzz.wrg` produces correct output.
+**Acceptance Criterion:** All golden file tests pass. `worng run --order=ttb testdata/fizzbuzz/input.wrg` produces the expected output (there is no `examples/` directory; fixtures live under `testdata/`).
 
 ---
 
@@ -363,11 +363,11 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ---
 
-## Phase 2 — Developer Experience
+## Phase 2 — Developer Experience ✅
 
 **Goal:** LSP server providing real-time diagnostics, autocomplete, and hover documentation. The development experience of writing WORNG code should be as polished as writing Go or TypeScript.
 
-**Acceptance Criterion:** Opening a `.wrg` file in VSCode or Neovim shows syntax errors underlined, keyword hover works, and autocomplete suggests WORNG keywords.
+**Acceptance Criterion:** Opening a `.wrg` file in an LSP-capable editor (Neovim sample config included in `editors/neovim/`) shows diagnostics, keyword hover works, and autocomplete suggests WORNG keywords.
 
 ---
 
@@ -376,9 +376,9 @@ Define the runtime value types in `internal/interpreter/values.go`:
 - [x] Implement JSON-RPC 2.0 transport in `internal/jsonrpc/jsonrpc.go` (separate from LSP logic)
 - [x] Implement base protocol types in `internal/jsonrpc/baseproto.go` (Request, Response, Notification)
 - [x] Implement message framing (Content-Length header) in `internal/jsonrpc`
-- [x] Generate LSP protocol types into `internal/lsp/lsproto/types_generated.go`
+- [x] Define LSP protocol types in `internal/lsp/lsproto/types_generated.go` (hand-written; no generator currently exists)
 - [x] Implement LSP server in `internal/lsp/server.go` (uses `internal/jsonrpc`)
-- [x] Implement request/response/notification routing in `internal/lsp/handler.go`
+- [x] Implement request/response/notification routing in `internal/lsp/server.go` (there is no `handler.go`)
 - [x] Implement `initialize` request handler
 - [x] Implement `initialized` notification handler
 - [x] Implement `shutdown` request handler
@@ -431,7 +431,7 @@ Define the runtime value types in `internal/interpreter/values.go`:
 ### 2.5 Semantic Tokens `[S]`
 
 - [x] Implement `textDocument/semanticTokens/full` handler
-- [x] Token types: keyword, variable, function, string, number, operator, comment.marker
+- [x] Token types: keyword, variable, function, string, number, operator, comment (no modifier types)
 - [x] Inverted operators highlighted distinctly from normal operators
 - [x] Block delimiters `}` and `{` highlighted as open/close respectively
 
@@ -484,9 +484,11 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ---
 
-## Phase 3 — Editor Integrations
+## Phase 3 — Editor Integrations 🚧
 
 **Goal:** One-click installation in VSCode and zero-config setup in Neovim. Syntax highlighting, LSP features, and file type detection all working.
+
+**Status:** Tree-sitter grammar/queries/corpus tests and the Neovim `lspconfig` module (`editors/neovim/lsp.lua`) are available. VSCode extension, standalone Neovim plugin packaging, and tree-sitter nvim-treesitter publication remain.
 
 **Acceptance Criterion:** Install the VSCode extension → open a `.wrg` file → everything works. Add the Neovim plugin → open a `.wrg` file → everything works.
 
@@ -529,11 +531,12 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ### 3.3 Neovim Plugin `[M]`
 
-- [ ] Create `editors/neovim/` directory
-- [ ] Write `ftdetect/worng.vim` for `.wrg`, `.worng`, `.wrong` detection
-- [ ] Write `lua/worng/init.lua` with `setup()` function
-- [ ] Register `nvim-lspconfig` server definition for `worng`
-- [ ] Add tree-sitter integration (once tree-sitter-worng is published)
+- [x] Create `editors/neovim/` directory with `lsp.lua` and `README.md`
+- [x] Register `nvim-lspconfig` server definition for `worng` (`worng lsp`)
+- [x] Write Neovim setup docs (`docs/guide/neovim.md`, `docs/NEOVIM.md`) including manual ftdetect and Tree-sitter instructions
+- [ ] Write `ftdetect/worng.vim` (currently user-configured per docs, not shipped)
+- [ ] Write `lua/worng/init.lua` (currently `lsp.lua` module only)
+- [ ] Add tree-sitter integration automated by the plugin (docs describe manual registration)
 - [ ] Add default keymaps for common WORNG LSP actions
 - [ ] Write installation instructions for `lazy.nvim` and `packer.nvim`
 - [ ] Test on Neovim 0.9+
@@ -544,7 +547,7 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ---
 
-## Phase 4 — Web Playground
+## Phase 4 — Web Playground ✅
 
 **Goal:** A publicly accessible webpage where anyone can write and run WORNG code in their browser without installing anything.
 
@@ -552,47 +555,48 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ---
 
+**Status:** Shipped during v0.2.0; the items below reflect the delivered implementation (VitePress component + textarea editor rather than a standalone CodeMirror page).
+
 ### 4.1 WASM Build `[S]`
 
-- [ ] Create `playground/main.go` as WASM entry point
-- [ ] Expose `worngRun(source string)` to JavaScript
-- [ ] Expose `worngCheck(source string)` for syntax checking
-- [ ] Build with `GOOS=js GOARCH=wasm go build -o playground/worng.wasm ./playground`
-- [ ] Add `wasm` target to Makefile
-- [ ] Test WASM binary runs correctly in Node.js (`node --experimental-wasm-modules`)
+- [x] Create `playground/main.go` as WASM entry point (build tag `js && wasm`)
+- [x] Expose `worngRun(source, order?, stdin?)` to JavaScript via `internal/play`
+- [x] Expose `worngCheck(source)` for syntax checking
+- [x] Build to `docs/public/worng.wasm` (Makefile `wasm` target also copies `wasm_exec.js`); CI builds `playground/worng.wasm`
+- [x] Add `wasm` target to Makefile
+- [ ] Add an automated Node.js WASM smoke test (currently exercised via browser component)
 
 ---
 
 ### 4.2 Playground UI `[L]`
 
-- [ ] Create `playground/index.html`
-- [ ] Integrate **CodeMirror 6** as the editor
-- [ ] Write a CodeMirror language extension for WORNG syntax highlighting
-- [ ] Load WASM module with `wasm_exec.js`
-- [ ] Wire "Run" button to `worngRun()`
-- [ ] Display output in a scrollable output panel
-- [ ] Display errors with encouraging messages
-- [ ] Add example programs in a dropdown: hello world, fizzbuzz, fibonacci
-- [ ] Add "Share" button — encode source in URL fragment
-- [ ] Responsive layout: works on mobile
-- [ ] Dark theme matching WORNG's aesthetic
+- [x] Implement `WrongPlayground.vue` in `docs/.vitepress/theme/components/` (no `playground/index.html`)
+- [x] Textarea editor (not CodeMirror 6) with `Ctrl/Cmd+Enter` to run
+- [x] Load WASM module with `wasm_exec.js`
+- [x] Wire "Run ▶" button to `worngRun()`
+- [x] Display output in a scrollable output panel
+- [x] Display structured diagnostics (code, line, column, detail, hint)
+- [x] Add example programs in a dropdown: hello, count, fizzbuzz, function, fibonacci, scope, error handling
+- [x] Add "Share" button — encode source in URL fragment (`#code=`)
+- [x] Execution-order selector (`ttb` default, `btt` optional) and stdin input
+- [x] Responsive layout and WORNG-themed styling
 
 ---
 
 ### 4.3 Deployment `[S]`
 
-- [ ] Deploy to GitHub Pages or Cloudflare Pages
-- [ ] Set up CI to build and deploy playground on every push to `main`
+- [x] Docs site built with VitePress and deployed from `docs/`
+- [ ] Set up CI workflow to build and deploy docs/playground on every push (no docs workflow currently in `.github/workflows/`)
 - [ ] Configure custom domain if desired (e.g., `worng.dev`)
 - [ ] Add playground URL to README
 
 ---
 
-**Phase 4 Milestone:** `worng v0.4.0` — Web playground live.
+**Phase 4 Milestone:** Web playground live (shipped in v0.2.0).
 
 ---
 
-## Phase 5 — Polish and Publish
+## Phase 5 — Polish and Publish 🚧
 
 **Goal:** The project is production-grade, well-documented, and ready for the wider programming community to discover and enjoy.
 
@@ -602,32 +606,32 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ### 5.1 Documentation Polish `[M]`
 
-- [ ] Rewrite `README.md` with:
-  - [ ] What WORNG is (one paragraph)
-  - [ ] Quick install instructions
-  - [ ] 5-minute quickstart with hello world
-  - [ ] Link to full spec, playground, and editor setup
+- [x] Rewrite `README.md` with:
+  - [x] What WORNG is (one paragraph)
+  - [x] Quick install instructions
+  - [x] 5-minute quickstart with hello world (`docs/guide/getting-started.md`)
+  - [x] Link to full spec, playground, and editor setup (links to spec/architecture/roadmap; VitePress docs cover guides)
   - [ ] Badges: build, coverage, version, license
-- [ ] Add `docs/QUICKSTART.md` — step-by-step first program
-- [ ] Add `docs/EXAMPLES.md` — annotated example programs
-- [ ] Add `docs/CONTRIBUTING.md` — how to contribute
-- [ ] All examples in `examples/` are tested and correct
+- [x] Add getting-started docs (`docs/guide/getting-started.md`; no `docs/QUICKSTART.md`)
+- [x] Add annotated example programs (`docs/examples.md`; no `docs/EXAMPLES.md`)
+- [ ] Add `docs/CONTRIBUTING.md` — how to contribute (`AGENTS.md` covers conventions)
+- [ ] Add tested `examples/` directory (examples live in docs and `testdata/`)
 
 ---
 
 ### 5.2 Release Process `[S]`
 
-- [ ] Tag `v1.0.0` in git
-- [ ] Set up GoReleaser for automated binary releases
-- [ ] Release targets: linux-amd64, linux-arm64, darwin-amd64, darwin-arm64, windows-amd64
-- [ ] GitHub Release with changelog
+- [ ] Tag `v1.0.0` in git (`v0.2.0` is the current version)
+- [x] Automated binary releases via `.github/workflows/release.yml` (custom Go build matrix; not GoReleaser)
+- [x] Release targets: linux (amd64/arm64/armv7/386), darwin (amd64/arm64), windows (amd64/arm64/386), freebsd (amd64/arm64), plus WASM artifact
+- [x] GitHub Release with auto-generated notes and `checksums.txt`
 
 ---
 
 ### 5.3 Homebrew Formula `[S]`
 
 - [ ] Create `homebrew-worng` tap repository
-- [ ] Write formula for `worng` (installs both `worng` and `worng-lsp`)
+- [ ] Write formula for `worng` (LSP is the `worng lsp` subcommand of the same binary, not a separate `worng-lsp`)
 - [ ] Installation: `brew install KashifKhn/worng/worng`
 
 ---
@@ -647,14 +651,14 @@ Define the runtime value types in `internal/interpreter/values.go`:
 
 ## 8. Milestone Summary
 
-| Version  | Phase | Description         | Key Deliverable                                          |
-| -------- | ----- | ------------------- | -------------------------------------------------------- |
-| `v0.0.1` | 0     | Foundation          | Repo scaffolded, CI green, docs written, code gen set up |
-| `v0.1.0` | 1     | Core Interpreter    | `worng run` works, all language features, full tests     |
-| `v0.2.0` | 2     | LSP Server          | Diagnostics, hover, autocomplete working                 |
-| `v0.3.0` | 3     | Editor Integrations | VSCode extension + Neovim plugin published               |
-| `v0.4.0` | 4     | Web Playground      | Browser playground live                                  |
-| `v1.0.0` | 5     | Public Release      | Docs polished, binaries on GitHub Releases, Homebrew     |
+| Version  | Phase | Description         | Key Deliverable                                          | Status |
+| -------- | ----- | ------------------- | -------------------------------------------------------- | ------ |
+| `v0.0.1` | 0     | Foundation          | Repo scaffolded, CI green, docs written                  | ✅ Complete |
+| `v0.1.0` | 1     | Core Interpreter    | `worng run` works, all language features, full tests     | ✅ Complete |
+| `v0.2.0` | 2     | LSP Server          | Diagnostics, hover, autocomplete, Neovim LSP config, live WASM playground | ✅ Complete |
+| `v0.3.0` | 3     | Editor Integrations | Tree-sitter grammar/queries; Neovim LSP module; VSCode extension pending | 🚧 In progress |
+| `v0.4.0` | 4     | Web Playground      | Browser playground live (shipped during v0.2.0)          | ✅ Live |
+| `v1.0.0` | 5     | Public Release      | Release workflow + install scripts done; Homebrew/community pending | 🚧 In progress |
 
 ---
 
@@ -668,7 +672,7 @@ WORNG follows **Semantic Versioning (semver)**: `MAJOR.MINOR.PATCH`
 | New language feature, new LSP feature       | MINOR        |
 | Bug fix, performance improvement, docs      | PATCH        |
 
-The language specification version tracks the interpreter version. `SPEC.md v1.0.0` corresponds to WORNG interpreter `v1.0.0`.
+The language specification version tracks the interpreter version. `SPEC.md v0.2.0` corresponds to WORNG interpreter `v0.2.0`.
 
 ---
 
@@ -718,5 +722,5 @@ Note: Phase 4 (Web Playground) only requires Phase 1 (the interpreter) since it 
 
 ---
 
-_WORNG Project Roadmap v1.0.0_  
+_WORNG Project Roadmap v0.2.0_  
 _"The plan is wrong. That means it's right."_

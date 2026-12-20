@@ -37,19 +37,19 @@ The installer downloads a pre-built binary from [GitHub Releases](https://github
 
 | Flag | Effect |
 |------|--------|
-| `--version 0.1.0` | Install a specific version |
+| `--version 0.2.0` | Install a specific version |
 | `--no-modify-path` | Skip PATH modification |
 
 **Linux / macOS with flags:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KashifKhn/worng/main/install.sh | sh -s -- --version 0.1.0
+curl -fsSL https://raw.githubusercontent.com/KashifKhn/worng/main/install.sh | sh -s -- --version 0.2.0
 ```
 
 **PowerShell with flags:**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/KashifKhn/worng/main/install.ps1))) -Version 0.1.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/KashifKhn/worng/main/install.ps1))) -Version 0.2.0
 ```
 
 ### Verify
@@ -61,7 +61,7 @@ worng version
 Expected output:
 
 ```
-worng v0.1.0
+0.2.0
 ```
 
 ## Write your first program
@@ -141,9 +141,11 @@ worng lsp                             Start the Language Server over stdio
 worng version                         Print version
 ```
 
-`btt` (bottom-to-top) is the default execution order. `ttb` (top-to-bottom) runs statements in source order.
+`btt` (bottom-to-top) is the default execution order. `ttb` (top-to-bottom) runs statements in source order. `worng check` is parse-only and ignores `--order`.
 
 `--json` emits machine-readable diagnostics, useful for editors and CI. `--max-errors=N` limits parser diagnostics (default `20`, `0` means unlimited).
+
+Exit status is `0` on success, `1` on language/runtime errors, and `2` on usage/flag errors.
 
 ## Interactive REPL
 
@@ -154,7 +156,7 @@ worng run --repl
 ```
 
 ```
-WORNG v0.1.0 — Type // or !! followed by WORNG code.
+WORNG v0.2.0 — Type // or !! followed by WORNG code.
 >>> // x = 5
 >>> // input x
 5
@@ -163,7 +165,7 @@ WORNG v0.1.0 — Type // or !! followed by WORNG code.
 8
 ```
 
-Non-comment lines are silently ignored in the REPL, consistent with file execution.
+Non-comment lines are silently ignored in the REPL, consistent with file execution. Like file execution, each REPL line is applied with the deletion rule and the selected execution order; the REPL evaluates one line at a time rather than buffering a whole file.
 
 ## What's next
 

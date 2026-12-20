@@ -1,9 +1,9 @@
 # WORNG Documentation Website Plan
 
 **Version:** 1.0.0  
-**Status:** Pre-build planning  
+**Status:** Implemented through v0.2.0 (site, playground component, and WASM live; editor is a textarea rather than Monaco; no docs deploy workflow in `.github/workflows/` yet)  
 **Site framework:** VitePress  
-**Deployment:** GitHub Pages via CI  
+**Deployment:** GitHub Pages (planned CI deploy)  
 
 > "The docs should be as wrong as the language. But readable."
 
@@ -52,12 +52,12 @@ The site must stay **in sync with the code**. Every time a phase of the interpre
 | Framework | [VitePress](https://vitepress.dev) — Vue-powered static site, Markdown-native |
 | Language | Vue 3 + TypeScript (for custom components) |
 | Playground UI | Custom Vue component — `WrongPlayground.vue` |
-| Runtime in browser | Go compiled to WASM (`playground/worng.wasm`) |
-| Code editor in playground | Monaco Editor (same as VSCode) |
-| Deployment | GitHub Pages — `gh-pages` branch |
-| CI | GitHub Actions — `.github/workflows/docs.yml` |
+| Runtime in browser | Go compiled to WASM (`docs/public/worng.wasm` added by `make wasm`; CI also builds `playground/worng.wasm`) |
+| Code editor in playground | Plain `<textarea>` (not Monaco/CodeMirror); `@monaco-editor/loader` is in `docs/package.json` but unused |
+| Deployment | GitHub Pages at base `/worng/` (planned) |
+| CI | No `docs.yml` workflow currently in `.github/workflows/` (existing: `ci.yml`, `fuzz.yml`, `release.yml`) |
 | Node version | ≥ 18 (LTS) |
-| Package manager | `npm` |
+| Package manager | `pnpm` (`docs/pnpm-lock.yaml`); `npm` scripts also work |
 
 ### Why VitePress
 
@@ -86,7 +86,8 @@ docs/
 │
 ├── public/
 │   ├── logo.svg                     ← WORNG logo (inverted W mark)
-│   └── worng.wasm                   ← compiled WASM binary (placeholder until Phase 4)
+│   ├── worng.wasm                   ← compiled WASM binary (built by `make wasm`)
+│   └── wasm_exec.js                 ← Go WASM runtime bridge (copied by `make wasm`)
 │
 ├── index.md                         ← home page: hero, features, quick-start CTA
 │
@@ -202,7 +203,7 @@ The playground page (`/playground`) embeds `WrongPlayground.vue` full-width.
 │  WORNG Playground                    [Examples ▼]   │
 ├──────────────────────────┬──────────────────────────┤
 │                          │                          │
-│   Monaco Editor          │   Output                 │
+│   Textarea editor        │   Output                 │
 │   (.wrg syntax)          │   (stdout / errors)      │
 │                          │                          │
 │                          │                          │
@@ -215,19 +216,16 @@ The playground page (`/playground`) embeds `WrongPlayground.vue` full-width.
 
 | Action | Result |
 |--------|--------|
-| Click Run | Calls `worngRun(source)` from WASM; output appears in right panel |
-| Click Clear | Clears editor and output |
+| Click Run | Calls `worngRun(source, order, stdin)` from WASM; output appears in right panel |
+| Order selector | `ttb` (default) or `btt` execution order |
+| Stdin input | Simulated standard input for `print` |
 | Click Share | Encodes editor content in URL fragment (`#code=<base64>`) |
-| Select example | Loads preset program into editor |
+| Select example | Loads preset program into editor (hello, count, fizzbuzz, function, fibonacci, scope, error handling) |
 | Keyboard shortcut | `Ctrl+Enter` / `Cmd+Enter` runs the program |
 
-### Before Phase 4 (WASM not yet built)
+### Runtime notes
 
-The component renders the full UI but the Run button shows:
-
-> "The playground is coming in Phase 4. For now, install the CLI and run locally."
-
-The editor is still functional (Monaco loads, syntax highlight works after Phase 3).
+WASM is built and wired; the component displays structured diagnostics (code, line, column, detail, hint). The editor is a plain textarea. `internal/play` is shared by the REPL and playground and has no filesystem access.
 
 ---
 
@@ -349,7 +347,7 @@ This is the core of this document. For every code phase, there is a checklist of
   - Numbers: internal negation, write `42` store `-42`, display negation chain
   - Strings: stored as-is, reversed on output by default — with `input "hello"` → `olleh` example
   - Raw strings: `~"hello"` — never reversed; raw flag travels with the value permanently
-  - Side-by-side comparison: `input "hello"` vs `input ~"hello"`, `x = "hello"; input x` vs `x = ~"hello"; input x`
+  - Side-by-side comparison: `input "hello"` vs `input ~"hello"`, `x = "hello"` then `input x` vs `x = ~"hello"` then `input x`
   - Booleans: `true` is `false`, `false` is `true` — table + example
   - Null: the one honest literal — explanation and rationale
   - Type coercion: WORNG does not coerce — encouraging error on mismatch
@@ -501,7 +499,7 @@ This is the core of this document. For every code phase, there is a checklist of
   - Wire "Run" button to real `worngRun()` WASM call
   - Wire output panel to display real interpreter output
   - Wire error display to show encouraging WORNG error messages (code + line + hint)
-  - Preset examples dropdown: Hello World, FizzBuzz, Fibonacci, User Input
+  - Preset examples dropdown: Hello World, Count 1 to 5, FizzBuzz, Function, Fibonacci, Scope, Error Handling
   - Share button: encode source in `#code=<base64>` URL fragment; load on page open
   - Order selector (ttb/btt) so examples and user programs can control execution order
 - [ ] Update **`index.md`** — replace "Playground coming soon" with a live mini-playground embed (hello world example using `input "Hello, World!"`, output `!dlroW ,olleH`; note beneath showing `~` for normal output)
@@ -509,14 +507,14 @@ This is the core of this document. For every code phase, there is a checklist of
 
 #### After Phase 4.3 (Deployment)
 
-- [ ] Add playground URL to **`index.md`** hero CTA
+- [x] Add playground URL to **`index.md`** hero CTA
 - [ ] Verify the share link feature works end-to-end in production
 
 ---
 
 ### Phase 5 — Polish and Publish
 
-**Code milestone:** `v1.0.0` tagged. GoReleaser producing binaries. Homebrew formula live.  
+**Code milestone:** `v1.0.0` tagged. Custom GitHub Actions release matrix producing binaries (not GoReleaser). Homebrew formula pending.  
 **Doc goal:** Every page is complete, reviewed, and polished. The site is the public face of WORNG.
 
 #### After Phase 5.1 (Documentation Polish)
@@ -527,7 +525,7 @@ This is the core of this document. For every code phase, there is a checklist of
 - [ ] Add social meta tags (OG image, Twitter card) — VitePress `head` config
 - [ ] Create OG image for the site (1200×630, WORNG logo + tagline)
 
-#### After Phase 5.2 (Release / GoReleaser)
+#### After Phase 5.2 (Release / GitHub Actions matrix)
 
 - [ ] Update **`guide/getting-started.md`** — add download options:
   - `go install` (developer install)
@@ -992,7 +990,7 @@ export default defineConfig({
       { text: 'Examples', link: '/examples' },
       { text: 'Playground', link: '/playground' },
       {
-        text: 'v1.0.0',
+        text: 'v0.2.0',
         items: [
           { text: 'Changelog', link: 'https://github.com/KashifKhn/worng/releases' },
           { text: 'Contributing', link: 'https://github.com/KashifKhn/worng/blob/main/CONTRIBUTING.md' },
