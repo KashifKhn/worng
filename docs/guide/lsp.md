@@ -20,13 +20,15 @@ The server provides:
 - Encouraging diagnostic messages with source ranges and hints
 - Keyword, variable, function, and `wronglib` completion
 - Hover documentation for inverted WORNG behavior
-- Go-to-definition
-- References and rename
+- Go-to-definition (top-level functions and assignments)
+- References and rename (textual search)
 - Signature help
 - Document symbols
-- Semantic tokens
+- Semantic tokens (`full` only)
 - Document formatting
-- Full and incremental document synchronization
+- Document synchronization: the server advertises full sync; incremental change events are also accepted and applied
+
+Position encoding is negotiated during `initialize` (UTF-8, UTF-16, or UTF-32). Some position helpers currently use byte offsets internally, so non-ASCII text on a line may report positions that differ from UTF-16 code-unit columns.
 
 ## Start the server
 
@@ -54,8 +56,8 @@ File types: .wrg, .worng, .wrong
 Transport:  stdio
 ```
 
-The client must use UTF-8, UTF-16, or UTF-32 position encoding supported by the
-server. The server negotiates the encoding during `initialize`.
+The client may offer UTF-8, UTF-16, or UTF-32 position encodings; the server
+negotiates one during `initialize` and falls back to UTF-16.
 
 ## Troubleshooting
 

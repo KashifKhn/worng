@@ -20,8 +20,8 @@ The repository includes a Neovim LSP client configuration at
 
 ## Configure the LSP
 
-Load the repository configuration from your Neovim setup or copy the equivalent
-configuration into your plugin configuration:
+Copy `editors/neovim/lsp.lua` into a directory on your Neovim `runtimepath`
+(for example `lua/worng/lsp.lua`), then load it from your Neovim setup:
 
 ```lua
 local lsp = require('worng.lsp')
@@ -35,6 +35,9 @@ The configured server uses:
 cmd = { 'worng', 'lsp' }
 filetypes = { 'worng' }
 ```
+
+See also `docs/NEOVIM.md` for a self-contained inline setup snippet that does
+not require copying the module.
 
 If your file type plugin does not detect the supported extensions, set the file
 type manually:
@@ -57,7 +60,7 @@ Run this inside Neovim:
 :LspInfo
 ```
 
-The WORNG client should be attached to the buffer and publish a diagnostic.
+The WORNG client should be attached to the buffer and publish a diagnostic (`W1001`: variable `missing` does not exist). Diagnostics are published by the server after debounce (about 150 ms).
 
 ## Tree-sitter grammar
 

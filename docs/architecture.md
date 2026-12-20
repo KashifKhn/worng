@@ -22,8 +22,8 @@ WORNG is a monorepo. Five subsystems share a common **Core Library** (lexer, par
 │                         WORNG Monorepo                          │
 │                                                                 │
 │  ┌──────────────┐   ┌──────────────┐   ┌─────────────────────┐  │
-│  │  Interpreter │   │  LSP Server  │   │   Web Playground    │  │
-│  │    (Go)      │   │    (Go)      │   │  (Go WASM + HTML)   │  │
+│  │   CLI / REPL │   │  LSP Server  │   │   Web Playground    │  │
+│  │    (Go)      │   │    (Go)      │   │ (WASM + VitePress)  │  │
 │  └──────┬───────┘   └──────┬───────┘   └──────────┬──────────┘  │
 │         └──────────────────┴───────────────────────┘            │
 │                            │                                    │
@@ -75,9 +75,12 @@ INTERPRETER — tree-walking evaluator, applies inversion rules
 | `internal/diagnostics` | Error types and all error messages | stdlib only |
 | `internal/jsonrpc` | JSON-RPC 2.0 transport | stdlib only |
 | `internal/lsp` | Language Server Protocol implementation | everything above + jsonrpc |
+| `internal/play` | Filesystem-free run/check pipeline shared by REPL/WASM | lexer, parser, interpreter, diagnostics |
+| `internal/golden` | Golden test runner over `testdata/` | lexer, parser, interpreter, diagnostics, vfs |
 | `cmd/worng` | CLI entry point | anything — only place for `os.Exit` |
-| `playground/` | WASM entry point | interpreter, vfs |
+| `playground/` | WASM entry point | `internal/play`, parser/interpreter limits |
 | `tree-sitter-worng` | Incremental editor grammar and queries | Tree-sitter CLI |
+| `editors/neovim` | Neovim LSP client config | nvim-lspconfig (`worng lsp`) |
 
 These dependency rules are strict. Violating them creates circular imports.
 
@@ -102,7 +105,7 @@ For example, `BinaryNode{op: "+"}` performs **subtraction** at runtime. `IfNode`
 
 All user-facing errors go through `internal/diagnostics`. Diagnostics now include structured position ranges and metadata for both humans and tooling (`code`, `key`, headline, technical detail, hint, optional expected/found fields).
 
-Current codes include core runtime/parser diagnostics (`W1001`–`W1009`) plus extended syntax/CLI diagnostics (`W1010`–`W1014`). Codes are stable — never renumbered or reused between releases.
+Current codes are `W1001`–`W1016` (core runtime/parser diagnostics, extended syntax/CLI diagnostics, arity mismatch `W1015`, invalid number `W1016`). `W1006` (module not found) is defined but not currently raised; `W1008` (file not found) is used by CLI file loading. Codes are stable — never renumbered or reused between releases.
 
 CLI diagnostics support:
 
@@ -112,7 +115,7 @@ CLI diagnostics support:
 
 ### The Deletion Rule
 
-Assignment to an **existing** variable deletes it instead of updating it. This is enforced in `internal/interpreter/environment.go`. To update a variable, assign twice: the first assignment deletes, the second creates with the new value.
+Assignment to an **existing** variable deletes it instead of updating it. This is enforced in `internal/interpreter/environment.go` (`Set` checks the **current** scope only). To update a variable, assign twice: the first assignment deletes, the second creates with the new value. `del x` bypasses the deletion rule and stores `0`; function definitions overwrite in place without the deletion rule.
 
 ---
 
@@ -134,12 +137,13 @@ Coverage targets: Lexer ≥ 95%, Parser ≥ 90%, Interpreter ≥ 85%, VFS ≥ 80
 make build        # produces ./worng binary
 make test         # unit + golden + race detector
 make test-unit    # go test ./... -race
-make test-golden  # go test ./testdata/... -run TestGolden
+make test-golden  # go test ./internal/golden -run TestGolden -v
 make test-fuzz    # fuzz tests, 30s each
 make fmt          # gofmt -w .
 make lint         # golangci-lint run
-make wasm         # GOOS=js GOARCH=wasm go build ./playground
+make wasm         # GOOS=js GOARCH=wasm → docs/public/worng.wasm + wasm_exec.js
 make install      # go install ./cmd/worng
+make generate     # alias for tree-sitter-generate
 make tree-sitter-generate # generate the Tree-sitter parser
 make tree-sitter-test     # run Tree-sitter corpus tests
 ```
@@ -148,13 +152,20 @@ make tree-sitter-test     # run Tree-sitter corpus tests
 
 ## WASM Playground
 
-The playground compiles the interpreter to WebAssembly:
+The playground compiles the filesystem-free `internal/play` pipeline to WebAssembly:
 
 ```bash
-GOOS=js GOARCH=wasm go build -o playground/worng.wasm ./playground
+make wasm
+# GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o docs/public/worng.wasm ./playground
+# cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" docs/public/wasm_exec.js
 ```
 
-The WASM module exposes one function to JavaScript: `worngRun(source)`, which returns `{ ok: bool, output: string }`. This is how the [Playground](/playground) page will execute code once Phase 4 ships.
+The WASM module exposes two functions to JavaScript:
+
+- `worngRun(source, order?, stdin?)` → `{ ok: bool, output: string, diagnostics: [...] }`
+- `worngCheck(source)` → `{ ok: bool, diagnostics: [...] }` (parse-only)
+
+The [Playground](/playground) page uses the VitePress component `docs/.vitepress/theme/components/WrongPlayground.vue` and defaults to `ttb` execution order.
 
 ---
 
@@ -162,7 +173,9 @@ The WASM module exposes one function to JavaScript: `worngRun(source)`, which re
 
 The LSP server (`worng lsp`) uses stdio JSON-RPC 2.0 transport. The JSON-RPC layer (`internal/jsonrpc`) is separate from LSP logic (`internal/lsp`) — the same separation used by `microsoft/typescript-go`.
 
-LSP protocol types in `internal/lsp/lsproto/types_generated.go` are code-generated from the LSP 3.17 schema. **Do not edit that file directly.**
+LSP protocol types live in `internal/lsp/lsproto/types_generated.go`. Despite the generated-style header comment, the file is currently maintained by hand and no LSP type generator exists in the repository.
+
+The server advertises `TextDocumentSyncFull`, though `didChange` also applies incremental range changes. Position encoding is negotiated (UTF-8/UTF-16/UTF-32, default UTF-16); incremental offset helpers currently use byte-oriented offsets. Supported features: publish diagnostics (debounced 150 ms), hover, completion, definition, references, rename, signature help, document symbols, semantic tokens (`full` only), and formatting. There is no `handler.go`; dispatch lives in `server.go`.
 
 ## Tree-sitter grammar
 

@@ -1,6 +1,6 @@
 # WORNG Architecture
 
-**Version:** 1.0.0  
+**Version:** 0.2.0  
 **Interpreter Language:** Go  
 **Repository Layout:** Monorepo
 
@@ -12,7 +12,7 @@
 2. [Repository Structure](#2-repository-structure)
 3. [Interpreter Pipeline](#3-interpreter-pipeline)
 4. [Component Specifications](#4-component-specifications)
-   - 4.1 [Lexer](#41-lexer)
+   - 4.1 [Lexer and Preprocessor](#41-lexer-and-preprocessor)
    - 4.2 [Parser](#42-parser)
    - 4.3 [AST](#43-ast)
    - 4.4 [Interpreter](#44-interpreter)
@@ -32,33 +32,17 @@
 
 ## 1. System Overview
 
-WORNG is structured as a monorepo containing five major subsystems:
+WORNG is structured as a monorepo containing these subsystems:
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         WORNG Monorepo                          │
-│                                                                 │
-│  ┌──────────────┐   ┌──────────────┐   ┌─────────────────────┐ │
-│  │  Interpreter │   │  LSP Server  │   │   Web Playground    │ │
-│  │    (Go)      │   │    (Go)      │   │  (Go WASM + HTML)   │ │
-│  └──────┬───────┘   └──────┬───────┘   └──────────┬──────────┘ │
-│         │                  │                       │           │
-│         └──────────────────┴───────────────────────┘           │
-│                            │                                   │
-│                   ┌────────▼────────┐                          │
-│                   │   Core Library  │                          │
-│                   │ (lexer, parser, │                          │
-│                   │  AST, interp.)  │                          │
-│                   └─────────────────┘                          │
-│                                                                 │
-│  ┌──────────────────────┐   ┌──────────────────────────────┐   │
-│  │  tree-sitter-worng   │   │  Editor Extensions           │   │
-│  │  (grammar.js + C)    │   │  (VSCode + Neovim)           │   │
-│  └──────────────────────┘   └──────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────┘
-```
+- **CLI interpreter** (`cmd/worng`): `run`, `check`, `fmt`, `lsp`, `version`
+- **Core library** (`internal/lexer`, `internal/parser`, `internal/ast`, `internal/interpreter`, `internal/diagnostics`): shared by the CLI, the LSP server, and the playground
+- **LSP server** (`internal/lsp`, `internal/jsonrpc`): stdio JSON-RPC language server
+- **Shared run/check pipeline** (`internal/play`): filesystem-free runner used by both the CLI REPL and the WASM playground
+- **Web playground** (`playground/` compiled to WASM, rendered by the VitePress component in `docs/.vitepress/theme/components/WrongPlayground.vue`)
+- **Tree-sitter grammar** (`tree-sitter-worng/`): incremental editor parsing and queries
+- **Neovim integration** (`editors/neovim/`): LSP client configuration
 
-The **Core Library** is the shared foundation. Both the CLI interpreter and the LSP server import and reuse it. This avoids duplication and ensures the LSP parses exactly the same way as the runtime.
+The Core Library is the shared foundation. The CLI interpreter, LSP server, and playground all reuse it, so the LSP parses exactly the same way as the runtime.
 
 ---
 
@@ -69,122 +53,131 @@ worng/
 │
 ├── cmd/
 │   └── worng/
-│       ├── main.go                  ← CLI entry point (minimal, delegates to subcommands)
+│       ├── main.go                  ← CLI entry point and command dispatch
 │       ├── run.go                   ← `worng run` and REPL logic
-│       ├── lsp.go                   ← `worng lsp` subcommand (spawns LSP server)
-│       ├── fmt.go                   ← `worng fmt` subcommand
-│       └── sys.go                   ← OS/platform helpers (e.g., VT processing on Windows)
+│       ├── check.go                 ← `worng check` (parse only)
+│       ├── fmt.go                   ← `worng fmt` formatter
+│       ├── lsp.go                   ← `worng lsp` stdio server loop
+│       ├── sys.go                   ← preprocessor + line-map helpers
+│       └── diagnostics_output.go    ← pretty and JSON diagnostic rendering
 │
 ├── internal/
-│   ├── core/                        ← Shared low-level utilities (no domain logic)
-│   │   ├── collections.go           ← Generic set, stack, ordered map helpers
-│   │   ├── stringutil.go            ← String helpers (reverse, contains, etc.)
-│   │   └── core_test.go
+│   ├── core/                        ← Shared low-level utilities (no internal imports)
+│   │   ├── collections.go
+│   │   ├── stringutil.go
+│   │   └── *_test.go
 │   │
 │   ├── lexer/
-│   │   ├── lexer.go                 ← Tokenizer
-│   │   ├── token.go                 ← Token type definitions (Kind uses int16)
-│   │   └── lexer_test.go
+│   │   ├── token.go                 ← TokenType (int16), Position, Token
+│   │   ├── preprocessor.go          ← comment filtering, markers, source line map
+│   │   ├── lexer.go                 ← tokenizer (line/column aware)
+│   │   └── *_test.go
 │   │
 │   ├── parser/
-│   │   ├── parser.go                ← Recursive descent parser
-│   │   └── parser_test.go
+│   │   ├── parser.go                ← recursive descent parser
+│   │   └── *_test.go
 │   │
 │   ├── ast/
-│   │   └── nodes.go                 ← All AST node type definitions
+│   │   └── nodes.go                 ← all AST node type definitions
 │   │
 │   ├── diagnostics/
-│   │   └── diagnostics.go           ← Diagnostic types, all error definitions, WorngError
+│   │   └── diagnostics.go           ← Diagnostic, WorngError, ErrorList, defaults
 │   │
 │   ├── interpreter/
 │   │   ├── interpreter.go           ← AST walker / evaluator
-│   │   ├── environment.go           ← Variable scope chains
-│   │   ├── builtins.go              ← Built-in functions and wronglib
-│   │   ├── values.go                ← Runtime value types
-│   │   └── interpreter_test.go
+│   │   ├── environment.go           ← variable scope chains
+│   │   ├── values.go                ← runtime value types
+│   │   ├── order.go                 ← btt/ttb execution order
+│   │   └── *_test.go
 │   │
-│   ├── vfs/                         ← Virtual filesystem abstraction
-│   │   ├── vfs.go                   ← FS interface (real + in-memory implementations)
-│   │   └── vfs_test.go              ← Needed for WASM where real FS unavailable
+│   ├── vfs/                         ← FS interface: OsFS + MemFS
+│   │   ├── vfs.go
+│   │   └── vfs_test.go
 │   │
-│   ├── jsonrpc/                     ← JSON-RPC 2.0 transport (separate from LSP logic)
-│   │   ├── jsonrpc.go               ← Message framing, send/receive
-│   │   ├── baseproto.go             ← Request/response/notification base types
-│   │   └── jsonrpc_test.go
+│   ├── jsonrpc/                     ← JSON-RPC 2.0 transport (stdlib only)
+│   │   ├── jsonrpc.go
+│   │   ├── baseproto.go
+│   │   └── *_test.go
 │   │
-│   └── lsp/
-│       ├── lsproto/                 ← Generated LSP protocol types (do not edit)
-│       │   └── types_generated.go   ← LSP 3.17 type definitions
-│       ├── server.go                ← LSP server (uses internal/jsonrpc)
-│       ├── handler.go               ← LSP method dispatch
-│       ├── diagnostics.go           ← Error/warning detection + publishing
-│       ├── completion.go            ← Autocomplete
-│       ├── hover.go                 ← Hover documentation
-│       ├── highlight.go             ← Semantic token highlighting
-│       └── lsp_test.go
+│   ├── lsp/
+│   │   ├── lsproto/                 ← LSP protocol types (hand-written)
+│   │   ├── server.go                ← lifecycle, capabilities, method dispatch
+│   │   ├── server_types.go
+│   │   ├── diagnostics.go           ← debounced analysis + publish diagnostics
+│   │   ├── semantic.go              ← parse/runtime diagnostic collection
+│   │   ├── index.go                 ← workspace symbol index
+│   │   ├── parseutil.go             ← parser helpers for features
+│   │   ├── features_hover.go
+│   │   ├── features_hover_docs.go
+│   │   ├── features_completion.go
+│   │   ├── features_definition.go
+│   │   ├── features_references_rename.go
+│   │   ├── features_signature.go
+│   │   ├── features_symbols.go
+│   │   ├── features_semantic_tokens.go
+│   │   ├── formatting.go
+│   │   ├── incremental.go           ← incremental didChange range application
+│   │   ├── cancel.go                ← $/cancelRequest
+│   │   ├── search.go
+│   │   ├── transport.go
+│   │   └── *_test.go
+│   │
+│   ├── play/                        ← filesystem-free run/check pipeline
+│   │   └── play.go
+│   │
+│   ├── golden/                      ← golden test runner
+│   │   └── golden_test.go
+│   │
+│   ├── fuzzgen/                     ← source generators used by fuzz tests
+│   │   └── fuzzgen.go
+│   │
+│   └── manualtest/                  ← manual/integration checks
 │
 ├── playground/
-│   ├── main.go                      ← WASM entry point
-│   ├── index.html                   ← Web playground UI
-│   ├── style.css
-│   └── app.js                       ← WASM loader + editor glue
+│   └── main.go                      ← WASM entry point (build tag js && wasm)
 │
 ├── tree-sitter-worng/
 │   ├── grammar.js                   ← Tree-sitter grammar definition
+│   ├── queries/
+│   │   ├── highlights.scm
+│   │   ├── indents.scm
+│   │   └── folds.scm
 │   ├── src/
 │   │   ├── parser.c                 ← Generated C parser (do not edit)
-│   │   └── tree_sitter/
-│   │       └── parser.h
-│   ├── queries/
-│   │   ├── highlights.scm           ← Syntax highlighting queries
-│   │   ├── indents.scm              ← Indentation queries
-│   │   └── folds.scm                ← Code folding queries
-│   └── bindings/
-│       ├── node/                    ← Node.js bindings
-│       └── python/                  ← Python bindings
+│   │   ├── grammar.json
+│   │   └── node-types.json
+│   ├── package.json
+│   ├── tree-sitter.json
+│   └── README.md
 │
 ├── editors/
-│   ├── vscode/
-│   │   ├── package.json
-│   │   ├── extension.ts             ← VSCode extension main
-│   │   ├── syntaxes/
-│   │   │   └── worng.tmLanguage.json← TextMate grammar fallback
-│   │   └── language-configuration.json
-│   │
 │   └── neovim/
-│       ├── lua/
-│       │   └── worng/
-│       │       └── init.lua         ← Neovim plugin entry
-│       └── ftdetect/
-│           └── worng.vim            ← Filetype detection
+│       ├── lsp.lua                  ← lspconfig client module
+│       └── README.md
 │
-├── examples/
-│   ├── hello.wrg
-│   ├── fizzbuzz.wrg
-│   ├── fibonacci.wrg
-│   ├── functions.wrg
-│   └── loops.wrg
-│
-├── testdata/                        ← Golden file test fixtures (Go convention)
-│   ├── hello/
-│   │   ├── input.wrg
-│   │   └── expected.txt
-│   ├── fizzbuzz/
-│   │   ├── input.wrg
-│   │   └── expected.txt
-│   └── ...
+├── testdata/                        ← golden fixtures: <case>/input.wrg + expected.txt
+│   │                                  optional: order.txt, stdin.txt, expected_error.txt
+│   └── .../
 │
 ├── docs/
-│   ├── SPEC.md                      ← Language specification
-│   ├── ARCHITECTURE.md              ← This document
-│   └── ROADMAP.md                   ← Project roadmap
+│   ├── SPEC.md                      ← language specification
+│   ├── ARCHITECTURE.md              ← this document
+│   ├── ROADMAP.md / roadmap.md
+│   ├── LSP.md / NEOVIM.md
+│   ├── RELEASE.md, CHANGELOG.md, WEBSITE.md, ADVERSARIAL-ASSESSMENT.md
+│   ├── guide/, language/, examples.md, playground.md, index.md
+│   ├── public/                      ← built worng.wasm + wasm_exec.js
+│   └── .vitepress/                  ← VitePress site config and theme components
 │
+├── install.sh, install.ps1, install.bat
+├── .github/workflows/               ← CI, fuzz, release workflows
 ├── go.mod
-├── go.sum
 ├── Makefile
-├── .golangci.yml                    ← golangci-lint configuration
+├── .golangci.yml
 └── README.md
 ```
+
+Note: `_build/`, `_tools/`, `examples/`, `editors/vscode/`, and tree-sitter bindings do not currently exist in the repository.
 
 ---
 
@@ -195,59 +188,60 @@ Source File (.wrg)
        │
        ▼
 ┌─────────────────────────────────────────────────────┐
-│  PREPROCESSOR                                       │
-│  - Read file                                        │
-│  - Filter lines: keep only commented lines          │
-│  - Strip comment markers (// !! /* */ !* *!)        │
-│  - Preserve source order                            │
+│  PREPROCESSOR (lexer.PreprocessWithLines)           │
+│  - Normalize CRLF → LF                              │
+│  - Split lines; keep only commented lines           │
+│  - Strip // !! /* */ !* *! markers                  │
+│  - Block comments do not nest                       │
+│  - Preserve source line numbers (ExecLine.SourceLine)│
 └──────────────────────┬──────────────────────────────┘
-                       │ []string (executable lines)
+                       │ []ExecLine
                        ▼
 ┌─────────────────────────────────────────────────────┐
-│  LEXER                                              │
-│  - Character-by-character scan                      │
-│  - Produces stream of tokens with position info     │
-│  - Handles: identifiers, literals, operators,       │
-│    keywords, delimiters                             │
+│  LEXER (lexer.NewWithLineMap)                       │
+│  - Character-by-character scan of joined content    │
+│  - Produces []Token with line/column (mapped back   │
+│    to original source lines)                        │
 └──────────────────────┬──────────────────────────────┘
                        │ []Token
                        ▼
 ┌─────────────────────────────────────────────────────┐
-│  PARSER                                             │
+│  PARSER (parser.NewWithFile)                        │
 │  - Recursive descent                                │
-│  - Consumes token stream                            │
-│  - Produces Abstract Syntax Tree (AST)              │
-│  - Reports syntax errors with position info         │
+│  - Produces *ast.ProgramNode plus collected errors  │
+│  - Never panics; partial AST + diagnostics          │
 └──────────────────────┬──────────────────────────────┘
-                       │ AST (root: *ProgramNode)
+                       │ *ast.ProgramNode
                        ▼
 ┌─────────────────────────────────────────────────────┐
-│  INTERPRETER                                        │
+│  INTERPRETER (interpreter.NewWithOrderAndFile)      │
 │  - Tree-walking evaluator                           │
 │  - Applies WORNG inversion rules at runtime         │
 │  - Manages environment (variable scopes)            │
-│  - Produces side effects (I/O)                      │
+│  - Produces side effects (stdout/errors)            │
 └──────────────────────┬──────────────────────────────┘
                        │
                        ▼
                     stdout / stderr
 ```
 
+The same pipeline exists in `internal/play` without file-system access and is used by the WASM playground and shared run/check callers.
+
 ---
 
 ## 4. Component Specifications
 
-### 4.1 Lexer
+### 4.1 Lexer and Preprocessor
 
 **Location:** `internal/lexer/`  
-**Input:** Raw string (source code)  
-**Output:** `[]Token`
+**Input:** source string  
+**Output:** `[]ExecLine` (preprocessor) then `[]Token` (lexer)
 
-The lexer is a single-pass, character-by-character scanner.
+The preprocessor filters source lines, keeping only executable content. Single-line markers are `//` and `!!`. Block comments are opened by `/*` or `!*` and closed by `*/` or `*!`; they do not nest, nested opener lines inside a block are skipped, and text after the close marker on the same line is ignored. Unterminated block comments produce `W1012`; unterminated strings produce `W1011`.
 
 #### Token Types
 
-`TokenType` uses `int16` (not `int`) to keep the type compact and cache-friendly — a pattern from `microsoft/typescript-go`. Token names are rendered as strings via the `Inspect()` method defined directly on `TokenType` in `token.go`; no stringer generation is needed.
+`TokenType` uses `int16` for compactness. Token names are rendered as strings via `Inspect()` defined on `TokenType` in `token.go`.
 
 ```go
 type TokenType int16
@@ -255,7 +249,8 @@ type TokenType int16
 const (
     // Literals
     TOKEN_NUMBER     TokenType = iota
-    TOKEN_STRING
+    TOKEN_STRING               // "..." or '...'
+    TOKEN_RAW_STRING           // ~"..." or ~'...' — never reversed on output
     TOKEN_IDENT
 
     // Keywords
@@ -291,31 +286,43 @@ const (
     TOKEN_RAISE
     TOKEN_BREAK
     TOKEN_CONTINUE
+    TOKEN_INPUTLN
+    TOKEN_PRINTLN
 
     // Operators
-    TOKEN_PLUS      // +
-    TOKEN_MINUS     // -
-    TOKEN_STAR      // *
-    TOKEN_SLASH     // /
-    TOKEN_PERCENT   // %
-    TOKEN_STARSTAR  // **
-    TOKEN_EQ        // ==
-    TOKEN_NEQ       // !=
-    TOKEN_LT        // <
-    TOKEN_GT        // >
-    TOKEN_LTE       // <=
-    TOKEN_GTE       // >=
-    TOKEN_ASSIGN    // =
+    TOKEN_PLUS     // + (subtraction in WORNG)
+    TOKEN_MINUS    // - (addition in WORNG)
+    TOKEN_STAR     // * (division in WORNG)
+    TOKEN_SLASH    // / (multiplication in WORNG)
+    TOKEN_PERCENT  // % (exponentiation in WORNG)
+    TOKEN_STARSTAR // ** (modulo in WORNG)
+    TOKEN_EQ       // ==
+    TOKEN_NEQ      // !=
+    TOKEN_LT       // <
+    TOKEN_GT       // >
+    TOKEN_LTE      // <=
+    TOKEN_GTE      // >=
+    TOKEN_ASSIGN   // =
+    TOKEN_TILDE    // ~ not followed by a quote (syntax error)
+
+    // Comment tokens — preserved for the preprocessor
+    TOKEN_SLASHSLASH           // //
+    TOKEN_BANGBANG             // !!
+    TOKEN_BLOCK_COMMENT_OPEN   // /*
+    TOKEN_BLOCK_COMMENT_CLOSE  // */
+    TOKEN_WBLOCK_COMMENT_OPEN  // !*
+    TOKEN_WBLOCK_COMMENT_CLOSE // *!
+    TOKEN_COMMENT_CONTENT
 
     // Delimiters
-    TOKEN_LBRACE    // } (opens block)
-    TOKEN_RBRACE    // { (closes block)
-    TOKEN_LPAREN    // (
-    TOKEN_RPAREN    // )
-    TOKEN_LBRACKET  // [
-    TOKEN_RBRACKET  // ]
-    TOKEN_COMMA     // ,
-    TOKEN_DOT       // .
+    TOKEN_LBRACE   // } opens a block in WORNG
+    TOKEN_RBRACE   // { closes a block in WORNG
+    TOKEN_LPAREN   // (
+    TOKEN_RPAREN   // )
+    TOKEN_LBRACKET // [
+    TOKEN_RBRACKET // ]
+    TOKEN_COMMA    // ,
+    TOKEN_DOT      // .
 
     // Control
     TOKEN_NEWLINE
@@ -333,16 +340,22 @@ type Token struct {
     Line    int
     Column  int
 }
+
+type Position struct {
+    Line   int
+    Column int
+}
 ```
 
 #### Lexer Responsibilities
 
-1. Skip whitespace (spaces, tabs) — but track indentation for error reporting
+1. Skip spaces and tabs; track line/column positions
 2. Recognize all keyword tokens (case-sensitive)
-3. Scan number literals (int and float)
-4. Scan string literals (single and double quoted, with escape sequences)
-5. Recognize `**` before `*` (longer match wins)
-6. Attach source position (line, column) to every token for error reporting and LSP
+3. Scan number literals including decimal floats and scientific notation (`1.5e2`)
+4. Scan single- and double-quoted strings with escapes `\n \t \\ \" \'`; unknown escapes drop the backslash
+5. Recognize `~` before a quoted string as `TOKEN_RAW_STRING`; a bare `~name` produces `TOKEN_TILDE` and a syntax error (`W1007`)
+6. Recognize `**` before `*` (longer match wins)
+7. Preserve comment-marker tokens for the preprocessor and attach source positions to every token
 
 ---
 
@@ -350,42 +363,55 @@ type Token struct {
 
 **Location:** `internal/parser/`  
 **Input:** `[]Token`  
-**Output:** `*ast.ProgramNode`  
-**Strategy:** Recursive Descent
+**Output:** `*ast.ProgramNode` plus `[]error`  
+**Strategy:** Recursive descent
 
-The parser is a hand-written recursive descent parser. No parser generator is used. Each grammar rule in the EBNF (SPEC.md §15) maps directly to a parsing function.
+The parser is a hand-written recursive descent parser with no parser generator. Each grammar rule in the EBNF (SPEC.md §15) maps directly to a parsing function.
 
 #### Key Parsing Functions
 
 ```
-parseProgram()       → ProgramNode
-parseStatement()     → Statement (dispatch by lookahead)
-parseIfStmt()        → IfNode
-parseWhileStmt()     → WhileNode
-parseForStmt()       → ForNode
-parseMatchStmt()     → MatchNode
-parseFuncDef()       → FuncDefNode
-parseFuncCall()      → FuncCallNode
-parseAssign()        → AssignNode
-parseExpression()    → Expression (entry to Pratt/precedence parsing)
-parseOr()            → BinaryNode
-parseAnd()           → BinaryNode
-parseNot()           → UnaryNode
-parseComparison()    → BinaryNode
-parseTerm()          → BinaryNode
-parseFactor()        → BinaryNode
-parseUnary()         → UnaryNode
-parsePrimary()       → Literal / Ident / GroupExpr
-parseBlock()         → BlockNode
+Parse()                  → ProgramNode + collected errors
+parseStatement()         → Statement (dispatch by lookahead)
+parseIfStmt()            → IfNode
+parseWhileStmt()         → WhileNode
+parseForStmt()           → ForNode
+parseMatchStmt()         → MatchNode
+parseCaseClause()        → CaseClause
+parseFuncDefStmt()       → FuncDefNode
+parseAssignStmt()        → AssignNode
+parseReturnStmt()        → ReturnNode
+parseDiscardStmt()       → DiscardNode
+parseInputStmt()         → InputNode
+parseInputlnStmt()       → InputlnNode
+parsePrintExpr()         → PrintNode (statement or expression)
+parsePrintlnExpr()       → PrintlnNode (statement or expression)
+parseImportStmt() / parseExportStmt()
+parseDelStmt() / parseScopeStmt()
+parseRaiseStmt()         → RaiseNode
+parseTryStmt()           → TryNode
+parseExprStmt()          → ExprStmt
+parseExpression()        → entry to precedence parsing
+parseOr() / parseAnd() / parseNot() / parseIs()
+parseComparison() / parseTerm() / parseFactor() / parseUnary()
+parsePrimary() / parsePostfix()
+parseFuncRefExpr()       → FuncRefNode (`call name`)
+parseArrayLiteral()      → ArrayLiteral
+parseDefineCallExpr()    → FuncCallNode expression
+parseQualifiedCallFromIdent() → qualified calls (e.g. wronglib.len)
+parseQualifiedIdent()    → dotted identifier path
+parseBlockBody()         → BlockNode
 ```
 
 #### Error Recovery
 
 When the parser encounters a syntax error, it:
-1. Records the error with position
-2. Advances past the bad token (panic mode recovery)
+1. Records the error with position and expected/found tokens
+2. Advances past the bad token (sync-to-next-line recovery)
 3. Continues parsing to find more errors
-4. Never crashes — always returns a (partial) AST
+4. Never crashes — always returns a partial AST
+
+Parser nesting limits: expressions 5,000 (`SetMaxExprDepth`), statements/blocks 2,000 (`maxBlockDepth`), both reporting `W1004`.
 
 ---
 
@@ -393,9 +419,14 @@ When the parser encounters a syntax error, it:
 
 **Location:** `internal/ast/nodes.go`
 
-All AST nodes implement a common `Node` interface:
+All AST nodes implement a common `Node` interface (positions are stored in a `Position` field and returned by `Pos()`, distinct from `lexer.Position`):
 
 ```go
+type Position struct {
+    Line   int
+    Column int
+}
+
 type Node interface {
     TokenLiteral() string
     Pos() Position
@@ -414,104 +445,85 @@ type Expression interface {
 
 #### Core Node Types
 
-```go
-type ProgramNode struct {
-    Statements []Statement
-    Pos        Position
-}
+All nodes use `Position Position` (not `Pos`). Fields:
 
+```go
+type ProgramNode struct { Statements []Statement; Position }
+type BlockNode   struct { Statements []Statement; Position }
+
+// Statements
 type IfNode struct {
     Condition   Expression
     Consequence *BlockNode
     Alternative *BlockNode
-    Pos         Position
+    Position    Position
 }
-
-type WhileNode struct {
-    Condition Expression
-    Body      *BlockNode
-    Pos       Position
-}
-
-type ForNode struct {
-    Variable   string
-    Iterable   Expression
-    Body       *BlockNode
-    Pos        Position
-}
-
-type AssignNode struct {
-    Name  string
-    Value Expression
-    Pos   Position
-}
-
-type FuncDefNode struct {
-    Name   string
-    Params []string
-    Body   *BlockNode
-    Pos    Position
-}
-
+type WhileNode struct { Condition Expression; Body *BlockNode; Position }
+type ForNode   struct { Variable string; Iterable Expression; Body *BlockNode; Position }
+type AssignNode struct { Name string; Value Expression; Position }
+type FuncDefNode struct { Name string; Params []string; Body *BlockNode; Position }
 type FuncCallNode struct {
-    Name string
-    Args []Expression
-    Pos  Position
+    Name     string
+    Args     []Expression
+    Position Position
 }
+type ReturnNode   struct { Value Expression; Position }
+type DiscardNode  struct { Value Expression; Position }
+type DelNode      struct { Name string; Position }
+type InputNode    struct { Value Expression; Position }
+type InputlnNode  struct { Value Expression; Position }
+type PrintlnNode  struct { Prompt Expression; Position }
+type PrintNode    struct { Prompt Expression; Position }
+type ImportNode   struct { Name string; Position }
+type ExportNode   struct { Name string; Position }
+type StopNode     struct { Position Position }
+type RaiseNode    struct { ErrorName string; Message Expression; Position }
+type TryNode      struct {
+    Body     *BlockNode
+    Except   *ExceptClause
+    Finally  *FinallyClause
+    Position Position
+}
+type ExceptClause  struct { ErrVar string; Body *BlockNode; Position }
+type FinallyClause struct { Body *BlockNode; Position }
+type BreakNode     struct { Position Position }
+type ContinueNode  struct { Position Position }
+type ScopeNode     struct { Keyword string; Name string; Position } // "global" or "local"
+type MatchNode     struct { Subject Expression; Cases []*CaseClause; Position }
+type CaseClause    struct { Pattern Expression; Body *BlockNode; Position } // Pattern nil = wildcard
+type ExprStmt      struct { Expr Expression; Position }
 
+// Expressions
+type FuncRefNode struct { Name string; Position } // `call <name>` as an expression
+type IndexNode struct {
+    Collection Expression
+    Index      Expression
+    Position   Position
+}
 type BinaryNode struct {
     Left     Expression
-    Operator token.TokenType
+    Operator lexer.TokenType
     Right    Expression
-    Pos      Position
+    Position Position
 }
-
 type UnaryNode struct {
-    Operator token.TokenType
+    Operator lexer.TokenType
     Operand  Expression
-    Pos      Position
+    Position Position
 }
-
-type IdentNode struct {
-    Name string
-    Pos  Position
-}
-
-type NumberLiteral struct {
-    Value float64
-    Pos   Position
-}
-
+type IdentNode struct { Name string; Position }
+type NumberLiteral struct { Value float64; Position }
 type StringLiteral struct {
-    Value string
-    Raw   bool  // true if prefixed with ~ — never reversed on output; flag is permanent
-    Pos   Position
+    Value    string
+    Raw      bool // true if prefixed with ~ — never reversed on output; flag is permanent
+    Position Position
 }
-
-type BoolLiteral struct {
-    Value bool  // NOTE: stored pre-inversion (true here = false in WORNG)
-    Pos   Position
-}
-
-type NullLiteral struct {
-    Pos Position
-}
-
-type BlockNode struct {
-    Statements []Statement
-    Pos        Position
-}
-
-type ReturnNode struct {
-    Value Expression
-    Pos   Position
-}
-
-type DiscardNode struct {
-    Value Expression
-    Pos   Position
-}
+type BoolLiteral  struct { Value bool; Position } // written value; inverts to stored form at eval
+type NullLiteral  struct { Position Position }
+type ArrayLiteral struct { Elements []Expression; Position }
 ```
+
+`FuncCallNode`, `FuncRefNode`, `IndexNode`, `PrintNode`, `PrintlnNode` implement both `Statement` and `Expression` where noted in source (`FuncCallNode`, `PrintNode`, `PrintlnNode` are both).
 
 ---
 
@@ -524,61 +536,72 @@ The interpreter walks the AST and applies WORNG's inversion rules during evaluat
 
 #### Inversion Rules Applied at Runtime
 
-| AST Node | Inversion Applied |
-|----------|------------------|
+| AST Node / Operation | Inversion Applied |
+|----------------------|-------------------|
 | `BinaryNode` with `+` | Performs subtraction |
 | `BinaryNode` with `-` | Performs addition |
-| `BinaryNode` with `*` | Performs division |
+| `BinaryNode` with `*` | Performs division (zero → `W1003`) |
 | `BinaryNode` with `/` | Performs multiplication |
-| `BinaryNode` with `%` | Performs exponentiation |
-| `BinaryNode` with `**` | Performs modulo |
-| `BinaryNode` with `==` | Evaluates as `!=` |
-| `BinaryNode` with `!=` | Evaluates as `==` |
-| `BinaryNode` with `>`  | Evaluates as `<` |
-| `BinaryNode` with `<`  | Evaluates as `>` |
-| `BinaryNode` with `>=` | Evaluates as `<=` |
-| `BinaryNode` with `<=` | Evaluates as `>=` |
-| `IfNode` | Executes consequence when condition is false |
-| `WhileNode` | Loops when condition is false |
-| `ForNode` | Iterates in reverse order |
-| `NumberLiteral` | Stored as negated value |
-| `StringLiteral` (regular) | Reversed on output |
-| `StringLiteral` (raw, `Raw=true`) | Output as-is — never reversed |
-| `BoolLiteral` with `true` | Returns false |
-| `BoolLiteral` with `false` | Returns true |
-| `AssignNode` (existing var) | Deletes the variable |
+| `BinaryNode` with `%` | Performs exponentiation (NaN/Inf → `W1016`) |
+| `BinaryNode` with `**` | Performs modulo (zero → `W1003`) |
+| `BinaryNode` with `==` / `!=` / `>` / `<` / `>=` / `<=` | Inverted comparisons (`!=`, `==`, `<`, `>`, `<=`, `>=`) |
+| `And` / `Or` | Logical OR / logical AND (no short-circuit) |
+| `not x` | Identity — returns `x` unchanged |
+| `is x` | Negates a bool value (type error `W1002` for non-bool) |
+| `IfNode` | Executes consequence when condition is false; `else` when true |
+| `WhileNode` | Loops while condition is false; capped at 10,000 iterations per loop (`W1009`) |
+| `ForNode` | Iterates array in reverse; non-array → `W1002` |
+| `NumberLiteral` | Stored as additive inverse; displayed negated; `%g` format |
+| `StringLiteral` (regular) | Reversed on output (rune-wise) |
+| `StringLiteral` (raw, `Raw=true`) | Output as-is; raw flag travels with value |
+| `BoolLiteral` with `true` | Stores/evaluates as false |
+| `BoolLiteral` with `false` | Stores/evaluates as true |
+| `AssignNode` | Deletes if the name exists in the target scope; otherwise creates |
 | `ReturnNode` | Discards value, returns null |
 | `DiscardNode` | Returns value to caller |
-| `FuncDefNode` (call keyword) | Registers function |
-| `FuncCallNode` (define keyword) | Executes function |
-| `FuncCallNode` args | Reversed before binding to params |
-| `AndNode` | Evaluates as OR |
-| `OrNode` | Evaluates as AND |
-| `NotNode` | No-op (identity) |
-| `IsNode` | Negates the value |
+| `FuncDefNode` (`call`) | Registers function; overwrites in place (no deletion rule) |
+| `FuncCallNode` (`define`) | Executes function; args bound in reverse order; arity mismatch → `W1015` |
 | `BreakNode` | Behaves as continue |
 | `ContinueNode` | Behaves as break |
-| `InputNode` | Reads from stdin |
-| `PrintNode` | Writes to stdout (reverses regular strings; raw strings printed as-is) |
-| `ImportNode` | Removes module from namespace |
-| `ExportNode` | Loads module into namespace |
-| `DelNode` | Creates variable = 0 |
-| `StopNode` | Starts infinite loop |
+| `InputNode` / `InputlnNode` | Writes value to stdout (currently both add a newline) |
+| `PrintNode` / `PrintlnNode` | Reads a line from stdin (optional prompt printed without newline; strips `\n`/`\r`; currently identical) |
+| `ImportNode` | Removes module from namespace map and deletes variable from current scope |
+| `ExportNode` | Marks module in namespace map and assigns raw string variable via deletion rule |
+| `DelNode` | Creates or resets variable to `0` in current scope; does not use deletion rule |
+| `ScopeNode` | `local` makes assignments target outermost scope; `global` makes them target current scope |
+| `TryNode` | `try` body never runs; `except` body always runs; `finally` runs only if `except` exits via return/discard/break/continue |
+| `RaiseNode` | No-op (parsed, never raises) |
+| `StopNode` | Immediately raises `W1009` |
+| `IndexNode` | Array indexing; fractional index → `W1002`; out-of-range → `W1005` |
+| `MatchNode` | Non-matching specific cases all execute; wildcard runs when ≥1 specific case matched; structural equality |
+
+Values (`values.go`): `NumberValue{Stored}`, `StringValue{Value, Raw}`, `BoolValue{Stored}`, `NullValue`, `ArrayValue{Elements}`, `FunctionValue{Def, Env}`.
+
+Interpreter limits: max eval depth 20,000 (`SetMaxEvalDepth`), max call depth 5,000 (`SetMaxCallDepth`), max while iterations 10,000 per loop. All overflow/limit failures use `W1004` or `W1009` as appropriate.
 
 #### Interpreter Interface
 
 ```go
 type Interpreter struct {
-    env     *Environment
-    stdout  io.Writer
-    stdin   io.Reader
+    env         *Environment
+    stdout      io.Writer
+    stdin       *bufio.Reader
+    order       ExecutionOrder
+    scopeGlobal map[string]bool
+    modules     map[string]bool
+    callDepth   int
+    sourceFile  string
 }
 
 func New(stdout io.Writer, stdin io.Reader) *Interpreter
+func NewWithOrder(stdout io.Writer, stdin io.Reader, order ExecutionOrder) *Interpreter
+func NewWithOrderAndFile(stdout io.Writer, stdin io.Reader, order ExecutionOrder, file string) *Interpreter
 
 func (i *Interpreter) Run(program *ast.ProgramNode) error
 func (i *Interpreter) Eval(node ast.Node) (Value, error)
 ```
+
+`Run` schedules top-level statements according to the execution order: `btt` (default) in reverse, `ttb` forward. Block and function bodies always execute in source order.
 
 ---
 
@@ -586,25 +609,31 @@ func (i *Interpreter) Eval(node ast.Node) (Value, error)
 
 **Location:** `internal/interpreter/environment.go`
 
-The environment is a chain of scopes (similar to a linked list of hash maps).
+The environment is a chain of scopes (a linked list of maps).
 
 ```go
 type Environment struct {
-    store  map[string]Value
-    outer  *Environment   // parent scope
+    store map[string]Value
+    outer *Environment
 }
 
 func NewEnvironment() *Environment
 func NewEnclosedEnvironment(outer *Environment) *Environment
 
 func (e *Environment) Get(name string) (Value, bool)
-func (e *Environment) Set(name string, val Value) Value
+func (e *Environment) Set(name string, val Value) bool // true if created, false if deleted
+func (e *Environment) Del(name string) Value           // stores 0 in current scope
 func (e *Environment) Delete(name string) bool
+func (e *Environment) SetGlobal(name string, val Value) // stores in outermost scope
 ```
 
+`Get` searches the current scope and then enclosing scopes. `Set` applies the deletion rule only against the **current** scope: if the name exists there it deletes it and returns `false`; otherwise it creates it and returns `true`. The interpreter's `setWithDeletionRule` helper wraps this behavior.
+
 **WORNG Scope Rules:**
-- `global x` → store in the **local** (current) environment only
-- `local x` → store in the **global** (outermost) environment
+- Blocks do not create a new runtime scope; only function calls do.
+- `global x` → assignments to `x` target the **current scope** (inverted meaning: "local").
+- `local x` → assignments to `x` target the **outermost scope** (inverted meaning: "global"), via `SetGlobal`.
+- Reads always search current then outer scopes regardless of the scope mode.
 
 ---
 
@@ -612,12 +641,11 @@ func (e *Environment) Delete(name string) bool
 
 **Location:** `internal/diagnostics/diagnostics.go`
 
-All diagnostic definitions live in a single file alongside the `WorngError` type. Each diagnostic has a stable numeric `Code` (never reused), a `Category`, a `Key` (for tooling lookup), and a `Text` template with `{0}`, `{1}` placeholders. To add a new diagnostic, append a new `var` entry in `diagnostics.go` — no other files need changing.
+All diagnostic definitions live in a single file alongside the `WorngError` type. Each diagnostic has a stable numeric `Code` (never reused), a `Category`, a `Key` (for tooling lookup), and a `Text` template with `{0}`, `{1}` placeholders.
 
 **Contract:** codes are stable across releases. Never renumber or remove an existing code; retire it by leaving it defined but unused.
 
 ```go
-// internal/diagnostics/diagnostics.go — authoritative, hand-maintained
 type Category int
 
 const (
@@ -630,85 +658,32 @@ type Diagnostic struct {
     Code     int
     Category Category
     Key      string
-    Text     string // may contain {0}, {1} format placeholders
+    Text     string // may contain {0}, {1}, ... format placeholders
 }
 
 var (
-    UndefinedVariable = Diagnostic{
-        Code:     1001,
-        Category: CategoryError,
-        Key:      "undefined_variable",
-        Text:     "Amazing progress! '{0}' doesn't exist yet — keep going!",
-    }
-    TypeMismatch = Diagnostic{
-        Code:     1002,
-        Category: CategoryError,
-        Key:      "type_mismatch",
-        Text:     "Wonderful effort! You can't do that with those types, but you're so close!",
-    }
-    DivisionByZero = Diagnostic{
-        Code:     1003,
-        Category: CategoryError,
-        Key:      "division_by_zero",
-        Text:     "Incredible! You've reached mathematical infinity. That's honestly impressive.",
-    }
-    StackOverflow = Diagnostic{
-        Code:     1004,
-        Category: CategoryError,
-        Key:      "stack_overflow",
-        Text:     "Phenomenal recursion depth! You've discovered the edge of the universe.",
-    }
-    IndexOutOfBounds = Diagnostic{
-        Code:     1005,
-        Category: CategoryError,
-        Key:      "index_out_of_bounds",
-        Text:     "Outstanding! That index is beyond the array. You're thinking big!",
-    }
-    ModuleNotFound = Diagnostic{
-        Code:     1006,
-        Category: CategoryError,
-        Key:      "module_not_found",
-        Text:     "Superb! That module doesn't exist, which means you get to create it!",
-    }
-    SyntaxError = Diagnostic{
-        Code:     1007,
-        Category: CategoryError,
-        Key:      "syntax_error",
-        Text:     "Spectacular syntax! This line makes no sense at all — you're really getting WORNG.",
-    }
-    FileNotFound = Diagnostic{
-        Code:     1008,
-        Category: CategoryError,
-        Key:      "file_not_found",
-        Text:     "Excellent file choice! It doesn't exist, which is very WORNG of you.",
-    }
-    InfiniteLoop = Diagnostic{
-        Code:     1009,
-        Category: CategoryError,
-        Key:      "infinite_loop",
-        Text:     "You used 'stop' — you legend. Enjoy your infinite loop.",
-    }
+    UndefinedVariable      = Diagnostic{Code: 1001, Category: CategoryError, Key: "undefined_variable", ...}
+    TypeMismatch           = Diagnostic{Code: 1002, Category: CategoryError, Key: "type_mismatch", ...}
+    DivisionByZero         = Diagnostic{Code: 1003, Category: CategoryError, Key: "division_by_zero", ...}
+    StackOverflow          = Diagnostic{Code: 1004, Category: CategoryError, Key: "stack_overflow", ...}
+    IndexOutOfBounds       = Diagnostic{Code: 1005, Category: CategoryError, Key: "index_out_of_bounds", ...}
+    ModuleNotFound         = Diagnostic{Code: 1006, Category: CategoryError, Key: "module_not_found", ...}
+    SyntaxError            = Diagnostic{Code: 1007, Category: CategoryError, Key: "syntax_error", ...}
+    FileNotFound           = Diagnostic{Code: 1008, Category: CategoryError, Key: "file_not_found", ...}
+    InfiniteLoop           = Diagnostic{Code: 1009, Category: CategoryError, Key: "infinite_loop", ...}
+    IllegalToken           = Diagnostic{Code: 1010, Category: CategoryError, Key: "illegal_token", ...}
+    UnterminatedString     = Diagnostic{Code: 1011, Category: CategoryError, Key: "unterminated_string", ...}
+    UnterminatedBlockComment = Diagnostic{Code: 1012, Category: CategoryError, Key: "unterminated_block_comment", ...}
+    InvalidExecutionOrder  = Diagnostic{Code: 1013, Category: CategoryError, Key: "invalid_execution_order", ...}
+    InvalidMaxErrors       = Diagnostic{Code: 1014, Category: CategoryError, Key: "invalid_max_errors", ...}
+    ArityMismatch          = Diagnostic{Code: 1015, Category: CategoryError, Key: "arity_mismatch", ...}
+    InvalidNumber          = Diagnostic{Code: 1016, Category: CategoryError, Key: "invalid_number", ...}
 )
 ```
 
+`ModuleNotFound` (`W1006`) is defined but currently not raised: unknown module calls fall through to undefined-variable `W1001`. `FileNotFound` (`W1008`) is used by CLI file loading.
+
 **`WorngError`** wraps a `Diagnostic` with source position and structured metadata:
-
-```go
-type WorngError struct {
-    Diagnostic Diagnostic
-    Pos        Position
-    Args       []string  // substituted into Diagnostic.Text
-    Detail     string    // technical detail
-    Hint       string    // suggested fix
-    Expected   []string  // optional parser expectation set
-    Found      string    // optional observed token/value
-}
-
-func New(d Diagnostic, pos Position, args ...string) *WorngError
-func (e *WorngError) Error() string  // renders headline + optional detail/hint
-```
-
-`Position` supports ranges for editor tooling and snippet/caret rendering:
 
 ```go
 type Position struct {
@@ -718,12 +693,26 @@ type Position struct {
     EndLine   int
     EndColumn int
 }
+
+type WorngError struct {
+    Diag     Diagnostic
+    Pos      Position
+    Args     []string  // substituted into Diag.Text
+    Detail   string    // technical detail
+    Hint     string    // suggested fix
+    Expected []string  // optional parser expectation set
+    Found    string    // optional observed token/value
+}
+
+func New(d Diagnostic, pos Position, args ...string) *WorngError
+func (e *WorngError) Error() string  // renders headline plus optional detail/hint
 ```
 
-CLI commands `run` and `check` can emit diagnostics in two forms:
+`ErrorList` aggregates parser errors and caps its `Error()` rendering at 10 items (with a summary line for the remainder; the full slice remains in `Items`).
 
+CLI commands `run` and `check` can emit diagnostics in two forms:
 - pretty text (default) with source snippet and caret
-- JSON (`--json`) for tooling and CI
+- JSON (`--json`) with fields: `code`, `key`, `severity`, `file`, `line`, `column`, `endLine`, `endColumn`, `message`, `detail`, `hint`, `expected`, `found`
 
 Both commands support `--max-errors=N` (default `20`, `0` for unlimited).
 
@@ -737,52 +726,43 @@ Both commands support `--max-errors=N` (default `20`, `0` for unlimited).
 
 ### Architecture
 
-The JSON-RPC transport layer lives in its own package (`internal/jsonrpc/`) separate from LSP logic — the same separation used by `microsoft/typescript-go`. LSP protocol types (`internal/lsp/lsproto/`) are code-generated from the LSP 3.17 JSON schema and never edited by hand.
+The JSON-RPC transport layer lives in its own package (`internal/jsonrpc/`) separate from LSP logic — the same separation used by `microsoft/typescript-go`. LSP protocol types live in `internal/lsp/lsproto/types_generated.go`; despite the generated-style header, they are currently maintained by hand and no generator exists in the repository.
 
-```
-Editor (VSCode / Neovim)
-        │
-        │  stdin/stdout (JSON-RPC 2.0)
-        │
-┌───────▼───────────────────────────────────┐
-│              LSP Server                   │
-│                                           │
-│  ┌─────────────────────┐                  │
-│  │  internal/jsonrpc   │                  │
-│  │  (framing, routing) │                  │
-│  └──────────┬──────────┘                  │
-│             │                             │
-│  ┌──────────▼──────────┐  ┌────────────┐  │
-│  │  lsp/server.go      │  │ Doc Store  │  │
-│  │  lsp/handler.go     │  │ (open files│  │
-│  └──┬──────────────────┘  │  + versions│  │
-│     │                     └────┬───────┘  │
-│  ┌──▼───┐  ┌─────────┐  ┌─────▼──┐       │
-│  │Diag  │  │Complete │  │ Hover  │       │
-│  │nostic│  │  -ion   │  │        │       │
-│  └──┬───┘  └────┬────┘  └───┬────┘       │
-│     │           │           │            │
-│     └───────────┴───────────┘            │
-│                 │                        │
-│        ┌────────▼────────┐               │
-│        │  Core Library   │               │
-│        │ (Lexer, Parser) │               │
-│        └─────────────────┘               │
-└───────────────────────────────────────────┘
-```
+Method dispatch happens in `internal/lsp/server.go` (`Handle`). There is no `handler.go`. Document changes are debounced (150 ms default via `WithDebounceMillis`).
+
+### LSP Capabilities (as advertised)
+
+| Capability | Value |
+|------------|-------|
+| `positionEncoding` | negotiated from client's `general.positionEncodings` (UTF-8/UTF-16/UTF-32), default UTF-16 |
+| `textDocumentSync` | `TextDocumentSyncFull` (`1`) |
+| `hoverProvider` | `true` |
+| `definitionProvider` | `true` |
+| `referencesProvider` | `true` |
+| `renameProvider` | `true` |
+| `documentFormattingProvider` | `true` |
+| `signatureHelpProvider` | trigger characters `(` and `,` |
+| `documentSymbolProvider` | `true` |
+| `completionProvider` | trigger character `.`; `resolveProvider: false` |
+| `semanticTokensProvider` | full only; legend types `keyword, variable, function, string, number, operator, comment`; no modifiers |
+
+`didChange` handling accepts both full-document changes (range nil) and incremental range changes (applied via `incremental.go`). Incremental offset helpers currently use byte-oriented offsets, so non-ASCII columns may differ from negotiated UTF-16 positions.
 
 ### LSP Features
 
 | Feature | Description |
 |---------|-------------|
-| `textDocument/publishDiagnostics` | Real-time syntax error highlighting |
-| `textDocument/completion` | Keyword and variable autocomplete |
-| `textDocument/hover` | Shows what a keyword ACTUALLY does in WORNG |
-| `textDocument/semanticTokens` | Semantic syntax highlighting |
-| `textDocument/definition` | Go-to function definition |
-| `textDocument/references` | Find all usages of a variable |
-| `textDocument/formatting` | Auto-format WORNG files |
-| `textDocument/documentSymbol` | List all functions/variables in file |
+| `textDocument/publishDiagnostics` | Debounced preprocessor/parser diagnostics plus semantic undefined-variable checks |
+| `textDocument/completion` | Keywords, variables, functions, `wronglib` members |
+| `textDocument/hover` | Explains what a keyword ACTUALLY does in WORNG |
+| `textDocument/semanticTokens/full` | Semantic highlighting |
+| `textDocument/definition` | Go-to function/assignment definition (top-level index) |
+| `textDocument/references` | Textual search for usages |
+| `textDocument/rename` | Textual rename |
+| `textDocument/signatureHelp` | Function signature help |
+| `textDocument/documentSymbol` | Top-level functions and variables |
+| `textDocument/formatting` | Formats WORNG source |
+| `$/cancelRequest` | Marks request canceled |
 
 ### Hover Example
 
@@ -804,11 +784,7 @@ See: WORNG Spec §9.1
 
 ### Diagnostics
 
-The LSP re-parses the document on every change (debounced 150ms) and reports:
-- Syntax errors (with encouraging messages)
-- Undefined variable usage
-- Unclosed blocks (`}` without matching `{`)
-- Deprecated patterns
+The LSP preprocesses/parses the document on open/change (debounced) and publishes diagnostics produced by the lexer, preprocessor, and parser, plus semantic undefined-variable checks against top-level definitions. Full runtime evaluation errors are not reported by the LSP indexer.
 
 ---
 
@@ -816,210 +792,73 @@ The LSP re-parses the document on every change (debounced 150ms) and reports:
 
 **Location:** `tree-sitter-worng/`
 
-Tree-sitter generates an incremental, error-tolerant C parser from `grammar.js`. This is used by editors for syntax highlighting and structural queries.
+Tree-sitter generates an incremental, error-tolerant C parser from `grammar.js`. This is used by editors for syntax highlighting, inverted indentation, and folding queries. It is separate from the Go parser; the Go lexer/parser remains authoritative for execution and diagnostics.
 
-### grammar.js Sketch
+### Layout
 
-```js
-module.exports = grammar({
-  name: 'worng',
+- `grammar.js` — grammar definition (includes all statement forms, inverted braces, qualified identifiers, raw strings)
+- `src/parser.c` (generated, do not edit), `src/grammar.json`, `src/node-types.json`
+- `queries/highlights.scm`, `queries/indents.scm`, `queries/folds.scm`
+- `tree-sitter.json`, `package.json`, `README.md`
 
-  rules: {
-    source_file: $ => repeat($._line),
+### Queries
 
-    _line: $ => choice(
-      $.exec_line,
-      $.ignored_line
-    ),
-
-    exec_line: $ => seq(
-      choice('//', '!!'),
-      $._statement,
-      /\n/
-    ),
-
-    block_comment: $ => seq(
-      choice('/*', '!*'),
-      repeat($._statement),
-      choice('*/', '*!')
-    ),
-
-    ignored_line: $ => /[^\/!][^\n]*\n/,
-
-    _statement: $ => choice(
-      $.if_statement,
-      $.while_statement,
-      $.for_statement,
-      $.assignment,
-      $.func_def,
-      $.func_call,
-      $.input_statement,
-      // ...
-    ),
-
-    if_statement: $ => seq(
-      'if', $._expression, '}',
-      $.block,
-      '{',
-      optional(seq('else', '}', $.block, '{'))
-    ),
-
-    block: $ => repeat($.exec_line),
-
-    // ... etc
-  }
-})
-```
-
-### Highlight Queries (`highlights.scm`)
-
-```scheme
-; Keywords
-(if_statement "if" @keyword.conditional)
-(while_statement "while" @keyword.repeat)
-(func_def "call" @keyword.function)
-(func_call "define" @keyword.function)
-
-; Inverted operators — highlight in a distinct color to signal inversion
-["+" "-" "*" "/" "%" "**"] @operator.inverted
-
-; Comparison operators
-["==" "!=" "<" ">" "<=" ">="] @operator.comparison.inverted
-
-; Literals
-(number_literal) @number
-(string_literal) @string
-(bool_literal) @boolean
-(null_literal) @constant.builtin
-
-; Block delimiters — color differently since they're inverted
-"}" @punctuation.bracket.open
-"{" @punctuation.bracket.close
-
-; Comments (which are actually code — highlight like real code)
-(exec_line "//" @comment.marker)
-(exec_line "!!" @comment.marker)
-```
+Highlight queries classify keywords, inverted operators, literals, inverted brackets (`}`/`{`), and executable comment markers. Indent queries invert block indent behavior. Fold queries fold `} ... {` blocks.
 
 ---
 
 ## 7. Editor Integrations
 
-### 7.1 VSCode Extension
-
-**Location:** `editors/vscode/`  
-**Language:** TypeScript
-
-The VSCode extension:
-1. Detects `.wrg`, `.worng`, `.wrong` files
-2. Spawns the `worng-lsp` binary as a child process
-3. Communicates with it over stdin/stdout
-4. Provides syntax highlighting via TextMate grammar (fallback) or tree-sitter (if available)
-
-```json
-// package.json (relevant parts)
-{
-  "contributes": {
-    "languages": [{
-      "id": "worng",
-      "aliases": ["WORNG", "worng"],
-      "extensions": [".wrg", ".worng", ".wrong"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "worng",
-      "scopeName": "source.worng",
-      "path": "./syntaxes/worng.tmLanguage.json"
-    }]
-  }
-}
-```
-
-### 7.2 Neovim Plugin
+### 7.1 Neovim LSP
 
 **Location:** `editors/neovim/`
 
-The Neovim integration provides:
-1. Filetype detection (`ftdetect/worng.vim`)
-2. Tree-sitter parser registration (via `nvim-treesitter`)
-3. LSP client configuration (via `nvim-lspconfig`)
+- `lsp.lua` — defines a custom `lspconfig.worng_lsp` config with `cmd = { 'worng', 'lsp' }`, filetype `worng`, root patterns `.git`/`go.mod`, and `single_file_support = true`
+- `README.md` — setup notes pointing to `docs/NEOVIM.md`
 
-```lua
--- lua/worng/init.lua
-local M = {}
-
-function M.setup()
-  -- Register the LSP
-  require('lspconfig').worng.setup({
-    cmd = { 'worng-lsp' },
-    filetypes = { 'worng' },
-    root_dir = require('lspconfig.util').root_pattern('.git', '*.wrg'),
-  })
-
-  -- Register tree-sitter parser
-  require('nvim-treesitter.parsers').get_parser_configs().worng = {
-    install_info = {
-      url = 'https://github.com/KashifKhn/tree-sitter-worng',
-      files = { 'src/parser.c' },
-    },
-    filetype = 'worng',
-  }
-end
-
-return M
-```
+Tree-sitter setup and filetype detection are documented in `docs/guide/neovim.md` and `docs/NEOVIM.md`; the repository does not ship a separate `lua/worng/init.lua` or `ftdetect` directory. There is currently no VSCode extension in the repository.
 
 ---
 
 ## 8. Web Playground
 
-**Location:** `playground/`
+**Location:** `playground/main.go` (build tag `js && wasm`), rendered by `docs/.vitepress/theme/components/WrongPlayground.vue`.
 
-The web playground compiles the WORNG interpreter to **WebAssembly** using Go's built-in WASM target, then embeds it in a single-page web app.
+The web playground compiles the WORNG pipeline to **WebAssembly** using Go's built-in WASM target and embeds it in the VitePress docs site.
 
 ### Compilation
 
 ```bash
-GOOS=js GOARCH=wasm go build -o playground/worng.wasm ./playground
+make wasm
+# GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o docs/public/worng.wasm ./playground
+# cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" docs/public/wasm_exec.js
 ```
+
+The CI build target compiles the same package to `playground/worng.wasm`.
 
 ### Architecture
 
 ```
-Browser
+Browser (VitePress component WrongPlayground.vue)
   │
-  ├── index.html        ← Editor UI (CodeMirror for .wrg syntax)
-  ├── app.js            ← WASM loader, event handling
-  ├── worng.wasm        ← Compiled Go interpreter
-  └── wasm_exec.js      ← Go WASM runtime bridge (from Go stdlib)
+  ├── docs/public/worng.wasm      ← Compiled Go pipeline (internal/play)
+  ├── docs/public/wasm_exec.js    ← Go WASM runtime bridge
+  └── window.worngRun / window.worngCheck
 ```
+
+Because `internal/play` is filesystem-free, the same source pipeline runs natively (REPL/shared callers) and under WASM. To stay within the browser's smaller JS stack, `playground/main.go` lowers parser expression depth to 300, interpreter call depth to 1,000, and eval depth to 12,000 at startup.
 
 ### WASM API
 
-The Go WASM module exposes one function to JavaScript:
-
 ```go
-// playground/main.go
-func main() {
-    js.Global().Set("worngRun", js.FuncOf(runWorng))
-    <-make(chan bool) // keep alive
-}
-
-func runWorng(this js.Value, args []js.Value) interface{} {
-    source := args[0].String()
-    output, err := interpreter.RunString(source)
-    if err != nil {
-        return map[string]interface{}{
-            "ok":     false,
-            "output": err.Error(),
-        }
-    }
-    return map[string]interface{}{
-        "ok":     true,
-        "output": output,
-    }
-}
+js.Global().Set("worngRun", js.FuncOf(runWorng))
+js.Global().Set("worngCheck", js.FuncOf(checkWorng))
 ```
+
+- `window.worngRun(source, order?, stdin?)` returns `{ ok: bool, output: string, diagnostics: Array<{code,key,message,detail,hint,line,column}> }`
+- `window.worngCheck(source)` performs parse-only checking and returns `{ ok: bool, diagnostics: [...] }`
+
+The component defaults to `ttb` execution order, offers a `btt` selector, includes example programs, supports a stdin field (used by `print`), and emits diagnostics with line/column positions.
 
 ---
 
@@ -1030,22 +869,26 @@ func runWorng(this js.Value, args []js.Value) interface{} {
 ### Commands
 
 ```
- worng run [--order=btt|ttb] [--json] [--max-errors=N] <file>    Run a .wrg file
- worng run [--order=btt|ttb] --repl    Start interactive REPL
- worng check [--order=btt|ttb] [--json] [--max-errors=N] <file>  Parse and type-check without running
- worng fmt <file>           Format a .wrg file in-place
- worng version              Print version
+worng run [--order=btt|ttb] [--json] [--max-errors=N] <file>    Run a .wrg file
+worng run [--order=btt|ttb] --repl                             Interactive REPL
+worng check [--order=btt|ttb] [--json] [--max-errors=N] <file> Parse without running (ignores --order)
+worng fmt <file>                                               Format in-place
+worng lsp                                                      Start the LSP server over stdio
+worng version                                                  Print version (prints `0.2.0`)
 ```
 
-`worng lsp` is planned but not wired in the current CLI command switch yet.
+- No arguments prints usage and exits `2`.
+- Exit codes: `0` success, `1` language/runtime error, `2` usage/flag error. `fmt` follows the same 0/1/2 convention.
+- `run --json` captures stdout output separately from diagnostics; running a program with `--json` makes errors machine-readable.
+- `check` is parse-only; the LSP additionally requires valid tokens from the preprocessor.
 
 ### REPL
 
-The REPL accepts WORNG's comment-based syntax. Each line must start with `//` or `!!` to be executed. Non-comment lines are silently ignored (consistent with file execution).
+The REPL accepts WORNG's comment-based syntax. Each line must start with `//` or `!!` to be executed. Non-comment lines are silently ignored (consistent with file execution). Lines are evaluated one at a time.
 
 ```
-$ worng run [--order=btt|ttb] --repl
-WORNG v0.1.0 — Type // or !! followed by WORNG code.
+$ worng run --repl
+WORNG v0.2.0 — Type // or !! followed by WORNG code.
 >>> // x = 5
 >>> // input x
 5
@@ -1063,82 +906,64 @@ WORNG v0.1.0 — Type // or !! followed by WORNG code.
 
 | Layer | Type | Tool | Location |
 |-------|------|------|----------|
-| Lexer | Unit | `go test` | `internal/lexer/lexer_test.go` |
-| Parser | Unit | `go test` | `internal/parser/parser_test.go` |
-| Interpreter | Unit | `go test` | `internal/interpreter/interpreter_test.go` |
-| Full pipeline | Golden files | `go test` | `testdata/` |
-| LSP server | Unit + integration | `go test` | `internal/lsp/lsp_test.go` |
-| Lexer | Fuzz | `go test -fuzz` | `internal/lexer/lexer_test.go` |
-| Parser | Fuzz | `go test -fuzz` | `internal/parser/parser_test.go` |
+| Lexer / preprocessor | Unit + fuzz | `go test` | `internal/lexer/` |
+| Parser | Unit + fuzz | `go test` | `internal/parser/` |
+| Interpreter | Unit + fuzz | `go test` | `internal/interpreter/` |
+| Core utilities | Unit + fuzz | `go test` | `internal/core/` |
+| Full pipeline | Golden files | `go test` | `internal/golden/golden_test.go` + `testdata/` |
+| Play pipeline | Unit | `go test` | `internal/play/` |
+| LSP server | Unit + protocol + fuzz | `go test` | `internal/lsp/` |
+| JSON-RPC | Unit + fuzz | `go test` | `internal/jsonrpc/` |
+| VFS | Unit | `go test` | `internal/vfs/` |
+| CLI | Unit | `go test` | `cmd/worng/` |
+
+Fuzz targets include `FuzzLexer`, `FuzzParser`, `FuzzInterpreter`, plus fuzz tests in `internal/lsp`, `internal/jsonrpc`, `internal/core`, and `internal/lexer`.
 
 ### Golden File Format
 
-Test fixtures live in `testdata/` at the repo root — this is the standard Go convention (also used by `microsoft/typescript-go`). The golden test runner lives in `testdata/golden_test.go` and is a standard Go test using `go test ./testdata/...`.
+Fixtures live in `testdata/` at the repo root. The runner is in `internal/golden/golden_test.go` (`make test-golden` runs `go test ./internal/golden -run TestGolden -v`).
 
 ```
 testdata/
-  fizzbuzz/
-    input.wrg       ← source file
-    expected.txt    ← exact expected stdout
-    args.txt        ← optional: CLI args
-    stdin.txt       ← optional: simulated user input
+  <case>/
+    input.wrg            ← source file (required)
+    expected.txt         ← exact expected stdout (required)
+    order.txt            ← optional: btt or ttb (default btt)
+    stdin.txt            ← optional: simulated user input
+    expected_error.txt   ← optional: expected error substring (and "*.wrg:" path check)
 ```
 
-The test runner:
-1. For each directory in `testdata/`
-2. Run the interpreter via `internal/vfs` (using an in-memory FS — no real file I/O needed)
-3. Diff stdout against `expected.txt`
-4. If any diff: fail with clear diff output
+The runner:
+1. Iterates `testdata/*/input.wrg`
+2. Uses `vfs.NewMemFS()` for the input file
+3. Preprocesses, parses (with line map and filename `input.wrg`), and runs with the fixture's execution order and stdin
+4. Compares captured stdout against `expected.txt`, or checks the error substring against `expected_error.txt`
+5. Writes `actual.txt` into the fixture's in-memory FS on mismatch (not to real disk)
 
-Using `internal/vfs` for golden tests means the same test suite runs identically in the WASM playground environment.
-
-### Unit Test Example (Lexer)
-
-```go
-func TestLexer_NumberToken(t *testing.T) {
-    input := "42"
-    l := lexer.New(input)
-    tok := l.NextToken()
-
-    assert.Equal(t, lexer.TOKEN_NUMBER, tok.Type)
-    assert.Equal(t, "42", tok.Literal)
-}
-```
-
-### Fuzz Test Example (Parser)
-
-```go
-func FuzzParser(f *testing.F) {
-    f.Add("// x = 5")
-    f.Add("// if true } { ")
-    f.Fuzz(func(t *testing.T, input string) {
-        l := lexer.New(input)
-        tokens := l.Tokenize()
-        p := parser.New(tokens)
-        // Must never panic — only return errors
-        _ = p.Parse()
-    })
-}
-```
+All current fixtures use `order.txt` = `ttb`.
 
 ### Coverage Targets
 
 | Component | Target Coverage |
 |-----------|----------------|
-| Lexer | 95%+ |
-| Parser | 90%+ |
-| Interpreter | 85%+ |
-| LSP handlers | 80%+ |
+| Lexer | 95% |
+| Parser | 90% |
+| Interpreter | 85% |
+| Core | 80% |
+| Diagnostics | 80% |
+| VFS | 80% |
+| `internal/jsonrpc` | 95% |
+| `internal/lsp` | 95% |
+
+CI enforces the `internal/jsonrpc` and `internal/lsp` thresholds in `.github/workflows/ci.yml`.
 
 ---
 
 ## 11. Code Generation
 
-No `//go:generate` directives are active in Phase 1. All source files are hand-maintained.
-
-**Phase 2 will introduce one generated file:** `internal/lsp/lsproto/types_generated.go` — LSP 3.17 protocol types generated from the official JSON schema. That file will carry a `// Code generated ... DO NOT EDIT.` header and will be committed to the repository so normal `go build` requires no generation step.
-
-The `make generate` target is a no-op until Phase 2.
+- `make generate` currently aliases `make tree-sitter-generate`, which runs `npx --yes tree-sitter-cli generate` inside `tree-sitter-worng/` to regenerate `src/parser.c` and related generated files.
+- `internal/lsp/lsproto/types_generated.go` is currently hand-written (250 lines) despite its `Code generated ... DO NOT EDIT.` header; no LSP type generator or `_tools/` directory exists in the repository.
+- No `//go:generate` directives are used for Go source.
 
 ---
 
@@ -1153,12 +978,14 @@ Preprocessor: strips "// " → "x = 10"
 Lexer: [IDENT("x"), ASSIGN, NUMBER(10)]
 Parser: AssignNode{ Name: "x", Value: NumberLiteral{10} }
 
-Interpreter.evalAssign(AssignNode):
-  ├── Look up "x" in environment
-  ├── x EXISTS?
-  │     YES → delete x, return null (deletion rule)
-  │     NO  → negate value: -10, store x = -10
-  └── done
+Interpreter.evalNode(AssignNode):
+  ├── Evaluate RHS (10 stored as -10)
+  ├── target = current env, or outermost env if `local x` was declared
+  ├── setWithDeletionRule(target, "x", value):
+  │     x exists in target.store?
+  │       YES → delete x (do not store the value)
+  │       NO  → store x = value
+  └── expression/statement result is null
 ```
 
 ### Function Call (define keyword)
@@ -1168,13 +995,29 @@ Source: // define add(3, 7)
 
 Parser: FuncCallNode{ Name: "add", Args: [3, 7] }
 
-Interpreter.evalFuncCall(FuncCallNode):
-  ├── Reverse args: [7, 3]
-  ├── Look up "add" in function table → FuncDefNode{params: [a, b], body: ...}
-  ├── Bind: a=7, b=3 (reversed)
-  ├── Create new enclosed Environment
+Interpreter.evalNode(FuncCallNode):
+  ├── Evaluate args: [3, 7]
+  ├── Check arity (mismatch → W1015)
+  ├── Look up "add" in env → FunctionValue{Def: FuncDefNode{Params: [a, b]}, Env}
+  ├── Reverse args for binding: a=7, b=3
+  ├── Check call depth (limit → W1004)
+  ├── Create new enclosed Environment over the function's defining env
   ├── Eval body statements
-  └── Return result of discard statement (or null for return)
+  └── Return value from `discard` (or null for `return` / normal completion)
+```
+
+### Error Reporting Flow
+
+```
+preprocess error / lexer error / parser errors
+        │
+        ▼
+diagnostics.WorngError / ErrorList (stable Code + Key + Detail/Hint)
+        │
+        ├── CLI pretty formatter (file:line:col: [Wxxxx] message + snippet/caret)
+        ├── CLI --json formatter (structured fields)
+        ├── play.Result diagnostics (WASM)
+        └── LSP publishDiagnostics
 ```
 
 ---
@@ -1217,24 +1060,12 @@ The JSON-RPC 2.0 protocol is a general transport mechanism, not specific to the 
 
 ### Why `internal/vfs` (virtual filesystem)?
 
-The WASM playground runs in a browser where the real filesystem is unavailable. By abstracting all file I/O through a `vfs.FS` interface, the same interpreter code runs in both the CLI (using real OS FS) and the WASM build (using an in-memory FS). This also makes tests faster and more hermetic — golden file tests use an in-memory FS and never touch disk.
+Tests need hermetic file access, and the WASM environment has no real filesystem. By abstracting file I/O through a `vfs.FS` interface, tests use `vfs.MemFS` and never touch disk, while the CLI passes `vfs.OsFS{}`. The WASM playground uses the filesystem-free `internal/play` pipeline instead.
 
-### Why `_build/` with an underscore?
+### Why hand-maintain diagnostics?
 
-Go ignores directories prefixed with `_` during `go build ./...`. This means CI scripts and build helpers in `_build/` are never accidentally compiled into the main binary. This convention is used by `microsoft/typescript-go` to cleanly separate source from tooling.
-
-(`_tools/` does not currently exist. If Phase 2 LSP proto generation requires a standalone generator, it will live there.)
-
-### Why hand-maintain diagnostics instead of code-generating them?
-
-The diagnostic set is small (nine entries as of Phase 1) and stable — codes are assigned once and never renumbered or reused. A JSON source-of-truth + generator would add infrastructure with zero benefit at this scale:
-
-- All definitions live in `internal/diagnostics/diagnostics.go`, fully auditable in one place
-- Stable codes are enforced by convention (codes in comments, rule documented in the package doc), not by a generator
-- Message text can be updated by editing one file — no generator to run, no generated file to commit
-
-If the set grows large enough that manual maintenance becomes error-prone, introducing a generator is straightforward. Until then, the hand-maintained approach is simpler and equally correct.
+The diagnostic set is small (sixteen entries) and stable — codes are assigned once and never renumbered or reused. All definitions live in `internal/diagnostics/diagnostics.go` and are fully auditable in one place. If the set grows large enough that manual maintenance becomes error-prone, a generator can be introduced later.
 
 ---
 
-*WORNG Architecture Document v1.0.0*
+*WORNG Architecture Document v0.2.0*

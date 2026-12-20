@@ -1,6 +1,6 @@
 # Neovim Integration (WORNG First)
 
-This project ships LSP inside the main CLI binary via `worng lsp`.
+This project ships LSP inside the main CLI binary via `worng lsp`. A ready-to-load client module lives at `editors/neovim/lsp.lua`; the minimal manual setup below is equivalent.
 
 ## Requirements
 
